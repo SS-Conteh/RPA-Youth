@@ -54,8 +54,8 @@ const allowedOrigins = new Set([
   "http://127.0.0.1:5500",
   "http://localhost:5500",
   "http://localhost:5000",
-  "https://mor-fellowship.vercel.app",
-  "https://mor-fellowship-55j173cki-ss-conteh.vercel.app",
+  "https://rpa-youth.vercel.app",
+  "https://rpa-youth-bjkdoq39e-ss-conteh.vercel.app",
   "http://localhost",
   "capacitor://localhost",
   ...(process.env.FRONTEND_URL
@@ -3340,11 +3340,9 @@ app.put("/api/profile", authMiddleware, async (req, res) => {
           ...(ownMember ? { _id: { $ne: ownMember._id } } : {}),
         }));
       if (taken)
-        return res
-          .status(400)
-          .json({
-            error: "That phone number is already registered to another account",
-          });
+        return res.status(400).json({
+          error: "That phone number is already registered to another account",
+        });
     }
 
     // Shared fields (User + Member). Birthday keeps day/month only.
@@ -3401,16 +3399,12 @@ app.put("/api/profile", authMiddleware, async (req, res) => {
   } catch (error) {
     console.error("PUT /api/profile failed:", error);
     if (error && error.code === 11000)
-      return res
-        .status(400)
-        .json({
-          error: "That phone number is already registered to another account",
-        });
-    res
-      .status(500)
-      .json({
-        error: "Could not save profile: " + (error.message || "server error"),
+      return res.status(400).json({
+        error: "That phone number is already registered to another account",
       });
+    res.status(500).json({
+      error: "Could not save profile: " + (error.message || "server error"),
+    });
   }
 });
 
@@ -4089,12 +4083,9 @@ app.post(
       const member = await Member.findById(memberId);
       if (!member) return res.status(404).json({ error: "Member not found" });
       if (member.group !== req.user.group)
-        return res
-          .status(403)
-          .json({
-            error:
-              "You can only request deletion for members in your own group",
-          });
+        return res.status(403).json({
+          error: "You can only request deletion for members in your own group",
+        });
       if (member.isInactive)
         return res
           .status(400)
@@ -4104,11 +4095,9 @@ app.post(
         status: "pending",
       });
       if (existing)
-        return res
-          .status(400)
-          .json({
-            error: "A delete request for this member is already pending",
-          });
+        return res.status(400).json({
+          error: "A delete request for this member is already pending",
+        });
 
       const dr = await DeleteRequest.create({
         member: member._id,
@@ -6551,7 +6540,7 @@ app.post("/api/qr/generate", authMiddleware, async (req, res) => {
       });
     }
 
-    const qrUrl = `${process.env.FRONTEND_URL || "https://mor-fellowship.vercel.app"}/qr-scan?token=${session.token}`;
+    const qrUrl = `${process.env.FRONTEND_URL || "https://rpa-youth.vercel.app"}/qr-scan?token=${session.token}`;
     // Detect reuse: session already existed before this call (createdAt older than ~2s)
     const reused =
       session.createdAt &&
@@ -10150,7 +10139,7 @@ app.get(
 );
 
 // Always return JSON for upload/parser errors. Express otherwise emits an HTML error page,
-// which makes frontend response.json() fail with: Unexpected token '<'.
+// which makes frontend response.jsofn() fail with: Unexpected token '<'.
 app.use((err, req, res, next) => {
   if (err instanceof multer.MulterError) {
     const isExcel = err.field === "excelFile";
