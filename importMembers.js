@@ -289,8 +289,8 @@ function parseMemberWorkbook(buffer, { fileName = "" } = {}) {
  */
 async function planImport(parsedRows, ctx) {
   const { Member, User, user } = ctx;
-  const isGL = user.role === "Group Leader";
-  const leaderBranch = user.branch || "MOR Head Quarter";
+  const isGL = user.role === "Group Head Leader";
+  const leaderBranch = user.branch || "RPA Head Quarter";
   const defaultGroup = isGL ? user.group : ctx.targetGroup || user.group || null;
 
   const plan = parsedRows.map((r) => ({

@@ -37,11 +37,11 @@ function createPushService({ PushSubscription, User, Notification, notificationI
   }
 
   const homePageFor = (user) =>
-    user.role === "Group Leader"
+    user.role === "Group Head Leader"
       ? "/group-leader"
-      : user.role === "Branch Head Shepherd"
+      : user.role === "Sub Head Leader"
         ? "/branch"
-        : ["Head Shepherd", "System Admin"].includes(user.role)
+        : ["Head Leader", "System Admin"].includes(user.role)
           ? "/"
           : "/member";
 

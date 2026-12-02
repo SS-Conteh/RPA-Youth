@@ -18,12 +18,13 @@ async function seed() {
     fullName: "Santos Simon Conteh",
     phoneNumber: "033230039",
     password,
-    role: "Head Shepherd",
-    branch: "MOR Head Quarter",
+    role: "Head Leader",
+    branch: "RPA Head Quarter",
     group: null,
-    membershipStatus: "Leader",
+    membershipStatus: "Member",
     approvalStatus: "approved",
-    isHeadShepherd: true,
+    isHeadShepherd: true, // legacy flag kept for compatibility
+    isHeadLeader: true,
     createdAt: new Date(),
     lastLogin: null,
   });

@@ -1,7 +1,7 @@
 {
-  "name": "mor-system-backend",
+  "name": "rpa-youth-backend",
   "version": "1.0.0",
-  "description": "Ministry of Reconciliation Management System Backend",
+  "description": "RPA Youth (Revival Power Assembly) Management System Backend",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

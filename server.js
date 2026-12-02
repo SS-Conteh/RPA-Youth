@@ -77,58 +77,14 @@ app.use(
 app.use(express.json({ limit: "2mb" }));
 app.use(express.static(path.join(__dirname, "../frontend")));
 
-// ── Event-driven membership status evaluation ───────────────────────────────
-// Whenever attendance is saved (register, edit, QR scan) re-run the status
-// engine shortly afterwards for the quarter(s) that were touched. The engine is
-// idempotent: a First Timer moves after 3 attendances, everyone else only once
-// 12 fellowship weeks are marked, and each member moves at most once per quarter.
-const _statusEvalQuarters = new Set();
-let _statusEvalTimer = null;
-let _statusEvalRunning = false;
+// ── Membership status evaluation DISABLED for RPA Youth ─────────────────────
+// RPA Youth does not use membership status progression or auto-updates.
+// All members are simply "Member" except leaders (Group Head Leaders, etc.).
 function scheduleStatusEvaluation(dateLike) {
-  try {
-    const d = dateLike ? new Date(dateLike) : new Date();
-    _statusEvalQuarters.add((isNaN(d) ? new Date() : d).toISOString());
-  } catch (_) {
-    _statusEvalQuarters.add(new Date().toISOString());
-  }
-  clearTimeout(_statusEvalTimer);
-  _statusEvalTimer = setTimeout(async function flush() {
-    if (_statusEvalRunning) {
-      _statusEvalTimer = setTimeout(flush, 5000);
-      return;
-    }
-    _statusEvalRunning = true;
-    const seen = new Set();
-    const dates = [..._statusEvalQuarters];
-    _statusEvalQuarters.clear();
-    try {
-      for (const iso of dates) {
-        const d = new Date(iso);
-        const label = getQuarterLabel(d);
-        if (seen.has(label)) continue;
-        seen.add(label);
-        await runQuarterlyStatusUpdate(d);
-      }
-    } catch (e) {
-      console.error("Status evaluation error:", e.message);
-    } finally {
-      _statusEvalRunning = false;
-    }
-  }, 8000);
+  // no-op
 }
-app.use("/api", (req, res, next) => {
-  if (
-    (req.method === "POST" || req.method === "PUT" || req.method === "PATCH") &&
-    /^\/(attendance(\/(?!reset)|$)|qr\/scan)/.test(req.path)
-  ) {
-    const when = req.body && req.body.date;
-    res.on("finish", () => {
-      if (res.statusCode < 400) scheduleStatusEvaluation(when);
-    });
-  }
-  next();
-});
+// (Previous auto-evaluation middleware removed)
+
 
 // ========== DATABASE MODELS ==========
 
@@ -157,17 +113,18 @@ const UserSchema = new mongoose.Schema({
   role: {
     type: String,
     enum: [
-      "Head Shepherd",
-      "Branch Head Shepherd",
-      "Group Leader",
-      "CBS Coordinator",
+      "Head Leader",
+      "Sub Head Leader",
+      "Group Head Leader",
+      "Fellowship Coordinator",
+      "Tuesday Prayer Coordinator",
       "Evangelism Coordinator",
       "Member",
       "System Admin",
     ],
     default: "Member",
   },
-  branch: { type: String, default: "MOR Head Quarter" },
+  branch: { type: String, default: "RPA Head Quarter" },
   group: { type: String, default: null },
   profilePhoto: { type: String, default: "" },
   dateOfBirth: Date,
@@ -226,7 +183,7 @@ const MemberSchema = new mongoose.Schema({
   occupation: String,
   school: String,
   church: String,
-  branch: { type: String, default: "MOR Head Quarter" },
+  branch: { type: String, default: "RPA Head Quarter" },
   group: { type: String, default: null },
   cbsLocation: String,
   membershipStatus: {
@@ -249,10 +206,11 @@ const MemberSchema = new mongoose.Schema({
   role: {
     type: String,
     enum: [
-      "Head Shepherd",
-      "Branch Head Shepherd",
-      "Group Leader",
-      "CBS Coordinator",
+      "Head Leader",
+      "Sub Head Leader",
+      "Group Head Leader",
+      "Fellowship Coordinator",
+      "Tuesday Prayer Coordinator",
       "Evangelism Coordinator",
       "Member",
     ],
@@ -316,7 +274,7 @@ const AttendanceSchema = new mongoose.Schema({
 // Group Model
 const GroupSchema = new mongoose.Schema({
   name: { type: String, required: true, unique: true },
-  branch: { type: String, default: "MOR Head Quarter" },
+  branch: { type: String, default: "RPA Head Quarter" },
   leader: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   leaderName: String,
   leaderPhone: String,
@@ -338,7 +296,7 @@ const GroupSchema = new mongoose.Schema({
 // CBS Location Model
 const CBSLocationSchema = new mongoose.Schema({
   name: { type: String, required: true, unique: true },
-  branch: { type: String, default: "MOR Head Quarter" },
+  branch: { type: String, default: "RPA Head Quarter" },
   leader: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   leaderName: String,
   leaderPhone: String,
@@ -377,7 +335,7 @@ const QRSessionSchema = new mongoose.Schema({
     enum: ["fellowship", "cbs", "evangelism"],
     required: true,
   },
-  branch: { type: String, default: "MOR Head Quarter" },
+  branch: { type: String, default: "RPA Head Quarter" },
   group: String,
   cbsLocation: String,
   date: { type: Date, required: true },
@@ -390,7 +348,7 @@ const QRSessionSchema = new mongoose.Schema({
       memberId: { type: mongoose.Schema.Types.ObjectId, ref: "Member" },
       memberName: String,
       group: String,
-      branch: { type: String, default: "MOR Head Quarter" },
+      branch: { type: String, default: "RPA Head Quarter" },
       membershipStatus: String,
       scanTime: { type: Date, default: Date.now },
       timing: { type: String, enum: ["on_time", "late"], default: "on_time" },
@@ -424,7 +382,7 @@ const AssignmentSchema = new mongoose.Schema({
   memberPhone: String,
   memberStatus: String,
   group: String,
-  branch: { type: String, default: "MOR Head Quarter" },
+  branch: { type: String, default: "RPA Head Quarter" },
   notes: String,
   createdAt: { type: Date, default: Date.now },
 });
@@ -685,7 +643,7 @@ const DeleteRequestSchema = new mongoose.Schema({
   memberName: { type: String, required: true },
   phoneNumber: { type: String, default: "" },
   group: { type: String, required: true },
-  branch: { type: String, default: "MOR Head Quarter" },
+  branch: { type: String, default: "RPA Head Quarter" },
   reason: { type: String, required: true },
   requestedBy: {
     type: mongoose.Schema.Types.ObjectId,
@@ -740,7 +698,7 @@ const BulkImportSchema = new mongoose.Schema({
   },
   uploadedByName: { type: String, required: true },
   group: { type: String, required: true },
-  branch: { type: String, default: "MOR Head Quarter" },
+  branch: { type: String, default: "RPA Head Quarter" },
   fileName: { type: String, required: true },
   totalRows: { type: Number, default: 0 },
   successCount: { type: Number, default: 0 },
@@ -763,7 +721,7 @@ const StatusUpdateSchema = new mongoose.Schema({
   memberName: { type: String, required: true },
   memberPhone: String,
   group: String,
-  branch: { type: String, default: "MOR Head Quarter" },
+  branch: { type: String, default: "RPA Head Quarter" },
   fromStatus: { type: String, required: true },
   toStatus: { type: String, required: true },
   direction: { type: String, enum: ["up", "down"], required: true },
@@ -810,7 +768,7 @@ const StatusChangeLogSchema = new mongoose.Schema({
   memberName: { type: String, required: true },
   memberPhone: String,
   group: String,
-  branch: { type: String, default: "MOR Head Quarter" },
+  branch: { type: String, default: "RPA Head Quarter" },
   fromStatus: { type: String, required: true },
   toStatus: { type: String, required: true },
   direction: {
@@ -867,7 +825,7 @@ async function writeStatusLog({
       memberName,
       memberPhone,
       group,
-      branch: branch || "MOR Head Quarter",
+      branch: branch || "RPA Head Quarter",
       fromStatus,
       toStatus,
       direction,
@@ -949,9 +907,9 @@ const authMiddleware = async (req, res, next) => {
 // Head Shepherd, System Admin) is "CBS-only": they keep Member-level access and may
 // additionally mark CBS attendance + generate CBS QR codes for their own location.
 const LEADERSHIP_ROLES = [
-  "Head Shepherd",
-  "Branch Head Shepherd",
-  "Group Leader",
+  "Head Leader",
+  "Sub Head Leader",
+  "Group Head Leader",
   "System Admin",
 ];
 const isCBSOnlyLeader = (user) =>
@@ -1521,7 +1479,7 @@ async function ensurePerGroupQRSessions({
   cbsLocation = null,
   createdBy = null,
   createdByName = "System",
-  branch = "MOR Head Quarter",
+  branch = "RPA Head Quarter",
   preferredGroup = null,
 }) {
   const sessionDate = new Date(date);
@@ -1587,7 +1545,7 @@ async function ensurePerGroupQRSessions({
           type: "cbs",
           group: null,
           cbsLocation: loc.name,
-          branch: loc.branch || branch || "MOR Head Quarter",
+          branch: loc.branch || branch || "RPA Head Quarter",
           date: storedDate,
           expiresAt:
             new Date() > expiresAt
@@ -1641,7 +1599,7 @@ async function ensurePerGroupQRSessions({
           type: "cbs",
           group: g.name,
           cbsLocation: cbsLocation || null,
-          branch: g.branch || branch || "MOR Head Quarter",
+          branch: g.branch || branch || "RPA Head Quarter",
           date: storedDate,
           expiresAt:
             new Date() > expiresAt
@@ -1722,7 +1680,7 @@ async function ensurePerGroupQRSessions({
         type,
         group: g.name,
         cbsLocation: null,
-        branch: g.branch || branch || "MOR Head Quarter",
+        branch: g.branch || branch || "RPA Head Quarter",
         date: storedDate,
         expiresAt:
           new Date() > expiresAt ? new Date(Date.now() + 60 * 1000) : expiresAt,
@@ -2281,7 +2239,7 @@ async function syncAttendanceToQRScans(attendance) {
           memberId: r.memberId || null,
           memberName: r.memberName,
           group: memberGroup,
-          branch: memberBranch || "MOR Head Quarter",
+          branch: memberBranch || "RPA Head Quarter",
           membershipStatus,
           scanTime: checkIn,
           timing,
@@ -2431,10 +2389,10 @@ async function ensureGroupSharedSessions(
  *    notices and fellowship/CBS/evangelism reminders that apply to them, plus
  *    personal messages addressed to them. Nothing else.
  */
-const ALL_ACCESS_ROLES = ["Head Shepherd", "System Admin"];
+const ALL_ACCESS_ROLES = ["Head Leader", "System Admin"];
 const MEMBER_LEVEL_ROLES = [
   "Member",
-  "CBS Coordinator",
+  "Tuesday Prayer Coordinator",
   "Evangelism Coordinator",
 ];
 
@@ -2445,7 +2403,7 @@ const MEMBER_LEVEL_ROLES = [
 // The activity is fixed by their role and enforced here on the server — the
 // client can never widen it by changing a query-string.
 const COORDINATOR_TYPE = {
-  "CBS Coordinator": "cbs",
+  "Tuesday Prayer Coordinator": "cbs",
   "Evangelism Coordinator": "evangelism",
 };
 const isCoordinator = (user) =>
@@ -2502,7 +2460,7 @@ function notificationIsForUser(notification, user) {
   }
 
   // ── Group Leaders ────────────────────────────────────────────────────────
-  if (user.role === "Group Leader") {
+  if (user.role === "Group Head Leader") {
     if (notification.type === "general" || notification.type === "reminder")
       return broadcastReachesGroupLevelUser(notification, user);
     if (notification.type === "group" || notification.type === "report")
@@ -2511,7 +2469,7 @@ function notificationIsForUser(notification, user) {
   }
 
   // ── Branch Head Shepherd ─────────────────────────────────────────────────
-  if (user.role === "Branch Head Shepherd") {
+  if (user.role === "Sub Head Leader") {
     const sameBranch =
       !!notification.targetBranch && notification.targetBranch === user.branch;
     if (notification.type === "general" || notification.type === "reminder") {
@@ -2635,9 +2593,9 @@ app.post(
   "/api/auth/register-member",
   authMiddleware,
   roleMiddleware(
-    "Head Shepherd",
-    "Branch Head Shepherd",
-    "Group Leader",
+    "Head Leader",
+    "Sub Head Leader",
+    "Group Head Leader",
     "System Admin",
   ),
   async (req, res) => {
@@ -2696,7 +2654,7 @@ app.post(
 
       // Group Leaders may only add members to their own group
       let memberGroup = group || null;
-      if (req.user.role === "Group Leader") {
+      if (req.user.role === "Group Head Leader") {
         memberGroup = req.user.group || null;
       }
 
@@ -2709,23 +2667,23 @@ app.post(
       const existingMember = await Member.findOne({ phoneNumber });
 
       const hashedPassword = await bcrypt.hash(password, 10);
-      const userBranch = branch || req.user.branch || "MOR Head Quarter";
+      const userBranch = branch || req.user.branch || "RPA Head Quarter";
 
       // Determine user role from member role field (default Member)
       const ALLOWED_ROLES = [
         "Member",
-        "Group Leader",
-        "CBS Coordinator",
+        "Group Head Leader",
+        "Tuesday Prayer Coordinator",
         "Evangelism Coordinator",
-        "Branch Head Shepherd",
-        "Head Shepherd",
+        "Sub Head Leader",
+        "Head Leader",
       ];
       let userRole = ALLOWED_ROLES.includes(role) ? role : "Member";
 
       // Only Head Shepherd / System Admin may assign elevated roles
       if (
         userRole !== "Member" &&
-        !["Head Shepherd", "System Admin"].includes(req.user.role)
+        !["Head Leader", "System Admin"].includes(req.user.role)
       ) {
         userRole = "Member";
       }
@@ -2848,7 +2806,7 @@ app.post("/api/auth/register", async (req, res) => {
       phoneNumber,
       password: hashedPassword,
       role: "Member",
-      branch: branch || "MOR Head Quarter",
+      branch: branch || "RPA Head Quarter",
       group: group || null,
       membershipStatus: selectedStatus,
       approvalStatus: "pending",
@@ -2858,7 +2816,7 @@ app.post("/api/auth/register", async (req, res) => {
     const member = new Member({
       fullName,
       phoneNumber,
-      branch: branch || "MOR Head Quarter",
+      branch: branch || "RPA Head Quarter",
       group: group || null,
       membershipStatus: selectedStatus,
       approvalStatus: "pending",
@@ -2875,18 +2833,18 @@ app.post("/api/auth/register", async (req, res) => {
       selectedStatus === "Leader"
         ? []
         : await User.find({
-            role: "Group Leader",
-            branch: branch || "MOR Head Quarter",
+            role: "Group Head Leader",
+            branch: branch || "RPA Head Quarter",
             group,
             approvalStatus: { $ne: "pending" },
           }).select("_id");
     const headShepherds = await User.find({
-      role: "Head Shepherd",
+      role: "Head Leader",
       approvalStatus: { $ne: "pending" },
     }).select("_id");
     const branchShepherds = await User.find({
-      role: "Branch Head Shepherd",
-      branch: branch || "MOR Head Quarter",
+      role: "Sub Head Leader",
+      branch: branch || "RPA Head Quarter",
       approvalStatus: { $ne: "pending" },
     }).select("_id");
     const displayStatus =
@@ -2992,14 +2950,14 @@ app.post("/api/auth/login", async (req, res) => {
 // or the Head Shepherd. All other membership statuses are approved by the
 // leader of the selected ministry group.
 function mayApproveMember(approver, applicant) {
-  if (approver.role === "Head Shepherd" || approver.role === "System Admin")
+  if (approver.role === "Head Leader" || approver.role === "System Admin")
     return applicant.membershipStatus === "Leader";
-  if (approver.role === "Branch Head Shepherd")
+  if (approver.role === "Sub Head Leader")
     return (
       applicant.membershipStatus === "Leader" &&
       approver.branch === applicant.branch
     );
-  if (approver.role === "Group Leader")
+  if (approver.role === "Group Head Leader")
     return (
       applicant.membershipStatus !== "Leader" &&
       approver.branch === applicant.branch &&
@@ -3012,9 +2970,9 @@ app.get(
   "/api/approvals/pending",
   authMiddleware,
   roleMiddleware(
-    "Head Shepherd",
-    "Branch Head Shepherd",
-    "Group Leader",
+    "Head Leader",
+    "Sub Head Leader",
+    "Group Head Leader",
     "System Admin",
   ),
   perf.cached(["User"]),
@@ -3041,9 +2999,9 @@ app.post(
   "/api/approvals/:userId/approve",
   authMiddleware,
   roleMiddleware(
-    "Head Shepherd",
-    "Branch Head Shepherd",
-    "Group Leader",
+    "Head Leader",
+    "Sub Head Leader",
+    "Group Head Leader",
     "System Admin",
   ),
   async (req, res) => {
@@ -3083,10 +3041,10 @@ app.post(
       // applicant's own branch that the member's account has been approved.
       const headShepherds = await User.find({
         $or: [
-          { role: "Head Shepherd" },
+          { role: "Head Leader" },
           {
-            role: "Branch Head Shepherd",
-            branch: applicant.branch || "MOR Head Quarter",
+            role: "Sub Head Leader",
+            branch: applicant.branch || "RPA Head Quarter",
           },
         ],
         approvalStatus: { $ne: "pending" },
@@ -3128,9 +3086,9 @@ app.post(
   "/api/approvals/:userId/reject",
   authMiddleware,
   roleMiddleware(
-    "Head Shepherd",
-    "Branch Head Shepherd",
-    "Group Leader",
+    "Head Leader",
+    "Sub Head Leader",
+    "Group Head Leader",
     "System Admin",
   ),
   async (req, res) => {
@@ -3274,7 +3232,7 @@ app.get(
         fullName: user.fullName,
         phoneNumber: user.phoneNumber,
         role: user.role,
-        branch: user.branch || member?.branch || "MOR Head Quarter",
+        branch: user.branch || member?.branch || "RPA Head Quarter",
         profilePhoto: member?.profilePhoto || user.profilePhoto || "",
         dateOfBirth: member?.dateOfBirth || user.dateOfBirth,
         gender: member?.gender || user.gender,
@@ -3452,11 +3410,11 @@ app.get(
       if (
         !cbsOnly &&
         !cbsLocQuery &&
-        req.user.role === "Group Leader" &&
+        req.user.role === "Group Head Leader" &&
         req.user.group
       )
         query.group = req.user.group;
-      if (req.user.role === "Branch Head Shepherd" && req.user.branch)
+      if (req.user.role === "Sub Head Leader" && req.user.branch)
         query.branch = req.user.branch;
       if (group && group !== "All Groups") query.group = group;
       if (branch && branch !== "All Branches") query.branch = branch;
@@ -3530,7 +3488,7 @@ app.get(
 
 app.post("/api/members", authMiddleware, async (req, res) => {
   try {
-    if (req.user.role === "Group Leader" && req.body.group !== req.user.group)
+    if (req.user.role === "Group Head Leader" && req.body.group !== req.user.group)
       return res
         .status(403)
         .json({ error: "You can only add members to your own group" });
@@ -3558,7 +3516,7 @@ app.post("/api/members", authMiddleware, async (req, res) => {
 
     const member = new Member({
       ...body,
-      branch: body.branch || req.user.branch || "MOR Head Quarter",
+      branch: body.branch || req.user.branch || "RPA Head Quarter",
       addedBy: req.user._id,
       addedByName: req.user.fullName,
     });
@@ -3595,7 +3553,7 @@ app.get(
       const member = await Member.findById(req.params.id).lean();
       if (!member) return res.status(404).json({ error: "Member not found" });
       if (
-        req.user.role === "Group Leader" &&
+        req.user.role === "Group Head Leader" &&
         req.user.isCBSLeader !== true &&
         member.group !== req.user.group
       )
@@ -3603,9 +3561,9 @@ app.get(
           .status(403)
           .json({ error: "You can only view members in your own group" });
       if (
-        req.user.role === "Branch Head Shepherd" &&
+        req.user.role === "Sub Head Leader" &&
         req.user.branch &&
-        (member.branch || "MOR Head Quarter") !== req.user.branch
+        (member.branch || "RPA Head Quarter") !== req.user.branch
       )
         return res
           .status(403)
@@ -3630,7 +3588,7 @@ app.put("/api/members/:id", authMiddleware, async (req, res) => {
   try {
     const member = await Member.findById(req.params.id);
     if (!member) return res.status(404).json({ error: "Member not found" });
-    if (req.user.role === "Group Leader" && member.group !== req.user.group)
+    if (req.user.role === "Group Head Leader" && member.group !== req.user.group)
       return res
         .status(403)
         .json({ error: "You can only update members in your own group" });
@@ -3672,11 +3630,11 @@ app.put("/api/members/:id", authMiddleware, async (req, res) => {
     }
 
     // ── TRANSFER FIX: Capture old branch/group before updating ──
-    const oldBranch = member.branch || "MOR Head Quarter";
+    const oldBranch = member.branch || "RPA Head Quarter";
     const oldGroup = member.group || null;
     const newBranch =
       req.body.branch !== undefined
-        ? req.body.branch || "MOR Head Quarter"
+        ? req.body.branch || "RPA Head Quarter"
         : oldBranch;
     const newGroup =
       req.body.group !== undefined ? req.body.group || null : oldGroup;
@@ -3743,10 +3701,10 @@ app.put("/api/members/:id", authMiddleware, async (req, res) => {
     // Sync role to User table if role changed
     if (req.body.role) {
       const roleMap = {
-        "Head Shepherd": "Head Shepherd",
-        "Branch Head Shepherd": "Branch Head Shepherd",
-        "Group Leader": "Group Leader",
-        "CBS Coordinator": "CBS Coordinator",
+        "Head Leader": "Head Leader",
+        "Sub Head Leader": "Sub Head Leader",
+        "Group Head Leader": "Group Head Leader",
+        "Tuesday Prayer Coordinator": "Tuesday Prayer Coordinator",
         "Evangelism Coordinator": "Evangelism Coordinator",
         Member: "Member",
       };
@@ -3754,7 +3712,7 @@ app.put("/api/members/:id", authMiddleware, async (req, res) => {
       let newRole = roleMap[req.body.role] || "Member";
       if (
         newRole !== "Member" &&
-        !["Head Shepherd", "System Admin"].includes(req.user.role)
+        !["Head Leader", "System Admin"].includes(req.user.role)
       ) {
         newRole = member.role || "Member";
       }
@@ -3762,8 +3720,8 @@ app.put("/api/members/:id", authMiddleware, async (req, res) => {
         { phoneNumber: member.phoneNumber },
         {
           role: newRole,
-          isBranchShepherd: newRole === "Branch Head Shepherd",
-          isGroupLeader: newRole === "Group Leader",
+          isBranchShepherd: newRole === "Sub Head Leader",
+          isGroupLeader: newRole === "Group Head Leader",
         },
         { runValidators: false },
       );
@@ -3798,7 +3756,7 @@ app.put("/api/members/:id", authMiddleware, async (req, res) => {
         memberName: member.fullName,
         memberPhone: member.phoneNumber,
         group: member.group,
-        branch: member.branch || "MOR Head Quarter",
+        branch: member.branch || "RPA Head Quarter",
         fromStatus: oldStatus,
         toStatus: newStatus,
         direction,
@@ -3837,9 +3795,9 @@ app.put("/api/members/:id", authMiddleware, async (req, res) => {
 // Members WITHOUT a phone number are imported with a unique NOPHONE-… placeholder.
 const memberImport = require("./importMembers");
 const IMPORT_ROLES = [
-  "Head Shepherd",
-  "Branch Head Shepherd",
-  "Group Leader",
+  "Head Leader",
+  "Sub Head Leader",
+  "Group Head Leader",
   "System Admin",
 ];
 
@@ -3922,7 +3880,7 @@ async function importMembersHandler(req, res) {
     ].sort((a, b) => a.row - b.row);
 
     const leaderGroup = req.user.group;
-    const leaderBranch = req.user.branch || "MOR Head Quarter";
+    const leaderBranch = req.user.branch || "RPA Head Quarter";
     try {
       // Members are already stored as Users + Members, so a fully successful
       // import leaves nothing worth keeping: no import log is written (the
@@ -4019,7 +3977,7 @@ app.get(
 app.get("/api/members/import-history", authMiddleware, async (req, res) => {
   try {
     const query =
-      req.user.role === "Group Leader" ? { uploadedBy: req.user._id } : {};
+      req.user.role === "Group Head Leader" ? { uploadedBy: req.user._id } : {};
     const history = await BulkImport.find(query)
       .sort({ createdAt: -1 })
       .limit(20);
@@ -4032,14 +3990,14 @@ app.get("/api/members/import-history", authMiddleware, async (req, res) => {
 app.delete(
   "/api/members/:id",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "Branch Head Shepherd", "System Admin"),
+  roleMiddleware("Head Leader", "Sub Head Leader", "System Admin"),
   async (req, res) => {
     try {
       const member = await Member.findById(req.params.id);
       if (!member) return res.status(404).json({ error: "Member not found" });
       // Branch shepherds can only permanently delete members in their branch
       if (
-        req.user.role === "Branch Head Shepherd" &&
+        req.user.role === "Sub Head Leader" &&
         member.branch !== req.user.branch
       )
         return res
@@ -4072,7 +4030,7 @@ app.delete(
 app.post(
   "/api/delete-requests",
   authMiddleware,
-  roleMiddleware("Group Leader"),
+  roleMiddleware("Group Head Leader"),
   async (req, res) => {
     try {
       const { memberId, reason } = req.body || {};
@@ -4104,7 +4062,7 @@ app.post(
         memberName: member.fullName,
         phoneNumber: member.phoneNumber || "",
         group: member.group,
-        branch: member.branch || req.user.branch || "MOR Head Quarter",
+        branch: member.branch || req.user.branch || "RPA Head Quarter",
         reason: String(reason).trim(),
         requestedBy: req.user._id,
         requestedByName: req.user.fullName,
@@ -4114,10 +4072,10 @@ app.post(
       // Notify Head Shepherd (all) and Branch Head Shepherd of the branch
       const shepherds = await User.find({
         $or: [
-          { role: "Head Shepherd" },
+          { role: "Head Leader" },
           {
-            role: "Branch Head Shepherd",
-            branch: member.branch || "MOR Head Quarter",
+            role: "Sub Head Leader",
+            branch: member.branch || "RPA Head Quarter",
           },
         ],
         approvalStatus: { $ne: "pending" },
@@ -4147,11 +4105,11 @@ app.post(
 app.get(
   "/api/delete-requests",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "Branch Head Shepherd", "System Admin"),
+  roleMiddleware("Head Leader", "Sub Head Leader", "System Admin"),
   async (req, res) => {
     try {
       const query = { status: "pending" };
-      if (req.user.role === "Branch Head Shepherd" && req.user.branch)
+      if (req.user.role === "Sub Head Leader" && req.user.branch)
         query.branch = req.user.branch;
       const requests = await DeleteRequest.find(query)
         .sort({ createdAt: -1 })
@@ -4166,7 +4124,7 @@ app.get(
 app.post(
   "/api/delete-requests/:id/approve",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "Branch Head Shepherd", "System Admin"),
+  roleMiddleware("Head Leader", "Sub Head Leader", "System Admin"),
   async (req, res) => {
     try {
       const dr = await DeleteRequest.findById(req.params.id);
@@ -4175,7 +4133,7 @@ app.post(
           .status(404)
           .json({ error: "Pending delete request not found" });
       if (
-        req.user.role === "Branch Head Shepherd" &&
+        req.user.role === "Sub Head Leader" &&
         dr.branch !== req.user.branch
       )
         return res
@@ -4247,7 +4205,7 @@ app.post(
 app.post(
   "/api/delete-requests/:id/cancel",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "Branch Head Shepherd", "System Admin"),
+  roleMiddleware("Head Leader", "Sub Head Leader", "System Admin"),
   async (req, res) => {
     try {
       const dr = await DeleteRequest.findById(req.params.id);
@@ -4256,7 +4214,7 @@ app.post(
           .status(404)
           .json({ error: "Pending delete request not found" });
       if (
-        req.user.role === "Branch Head Shepherd" &&
+        req.user.role === "Sub Head Leader" &&
         dr.branch !== req.user.branch
       )
         return res
@@ -4294,9 +4252,9 @@ app.get(
   "/api/members/inactive",
   authMiddleware,
   roleMiddleware(
-    "Head Shepherd",
-    "Branch Head Shepherd",
-    "Group Leader",
+    "Head Leader",
+    "Sub Head Leader",
+    "Group Head Leader",
     "System Admin",
   ),
   perf.cached(["Member"]),
@@ -4304,10 +4262,10 @@ app.get(
     try {
       const { branch, group } = req.query;
       const query = { isInactive: true };
-      if (req.user.role === "Group Leader") {
+      if (req.user.role === "Group Head Leader") {
         // Group leaders only see members removed from their group
         query.previousGroup = req.user.group;
-      } else if (req.user.role === "Branch Head Shepherd") {
+      } else if (req.user.role === "Sub Head Leader") {
         query.branch = req.user.branch;
         if (group && group !== "All Groups") query.previousGroup = group;
       } else {
@@ -4327,9 +4285,9 @@ app.post(
   "/api/members/:id/restore",
   authMiddleware,
   roleMiddleware(
-    "Head Shepherd",
-    "Branch Head Shepherd",
-    "Group Leader",
+    "Head Leader",
+    "Sub Head Leader",
+    "Group Head Leader",
     "System Admin",
   ),
   async (req, res) => {
@@ -4344,12 +4302,12 @@ app.post(
           .status(400)
           .json({ error: "No previous group recorded for this member" });
 
-      if (req.user.role === "Group Leader") {
+      if (req.user.role === "Group Head Leader") {
         if (restoreGroup !== req.user.group)
           return res
             .status(403)
             .json({ error: "You can only restore members to your own group" });
-      } else if (req.user.role === "Branch Head Shepherd") {
+      } else if (req.user.role === "Sub Head Leader") {
         if (member.branch !== req.user.branch)
           return res
             .status(403)
@@ -4405,7 +4363,7 @@ app.post(
 app.post(
   "/api/members/sync-photos",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "System Admin"),
+  roleMiddleware("Head Leader", "System Admin"),
   async (req, res) => {
     try {
       // Called by the dashboards on open. Cheap no-op if it ran in the last 10 min.
@@ -4460,7 +4418,7 @@ app.post(
     try {
       const member = await Member.findById(req.params.id);
       if (!member) return res.status(404).json({ error: "Member not found" });
-      if (req.user.role === "Group Leader" && member.group !== req.user.group)
+      if (req.user.role === "Group Head Leader" && member.group !== req.user.group)
         return res
           .status(403)
           .json({ error: "You can only manage stewards in your own group" });
@@ -4598,9 +4556,9 @@ app.post(
     try {
       const role = req.user.role;
       if (
-        role !== "Head Shepherd" &&
+        role !== "Head Leader" &&
         role !== "System Admin" &&
-        role !== "Branch Head Shepherd"
+        role !== "Sub Head Leader"
       ) {
         return res.status(403).json({ error: "Forbidden" });
       }
@@ -4624,7 +4582,7 @@ app.post(
 const RESETTABLE_ATTENDANCE_TYPES = ["fellowship", "cbs", "evangelism"];
 app.post("/api/attendance/reset", authMiddleware, async (req, res) => {
   try {
-    if (req.user.role !== "Head Shepherd") {
+    if (req.user.role !== "Head Leader") {
       return res
         .status(403)
         .json({ error: "Only the Head Shepherd can reset attendance records" });
@@ -4709,7 +4667,7 @@ app.get(
   "/api/attendance",
   authMiddleware,
   perf.cached((req) =>
-    req.user && ["Head Shepherd", "System Admin"].includes(req.user.role)
+    req.user && ["Head Leader", "System Admin"].includes(req.user.role)
       ? ["Attendance"]
       : ["Attendance", "Member"],
   ),
@@ -4729,7 +4687,7 @@ app.get(
       // For Branch Head Shepherd: ignore any explicit branch/group query params and
       // always build the query from their authenticated branch + the group filter.
       // This ensures null-group ("All Groups") sessions are always included.
-      if (req.user.role === "Branch Head Shepherd" && req.user.branch) {
+      if (req.user.role === "Sub Head Leader" && req.user.branch) {
         // Always scope to this shepherd's branch — ignore any branch param from frontend
         const myBranch = req.user.branch;
 
@@ -4762,7 +4720,7 @@ app.get(
           ];
         }
       } else if (
-        (req.user.role === "Head Shepherd" ||
+        (req.user.role === "Head Leader" ||
           req.user.role === "System Admin" ||
           coordReport) &&
         branch
@@ -4860,7 +4818,7 @@ app.get(
             memberForDedupe = member;
           }
         }
-      } else if (req.user.role === "Group Leader" && req.user.group) {
+      } else if (req.user.role === "Group Head Leader" && req.user.group) {
         // Pull any shared session this group is still missing before reading.
         await ensureGroupSharedSessions(req.user.group, { background: true });
 
@@ -4870,7 +4828,7 @@ app.get(
         const dualGLCBS =
           req.user.isCBSLeader === true &&
           !!req.user.assignedCBSLocation &&
-          req.user.role === "Group Leader" &&
+          req.user.role === "Group Head Leader" &&
           !!req.user.group;
 
         if (requestedType === "cbs") {
@@ -4948,7 +4906,7 @@ app.get(
       // Safety net: Group Leader (not CBS location leader) viewing CBS must only
       // ever see their own group's members — strip any leaked location registers.
       if (
-        req.user.role === "Group Leader" &&
+        req.user.role === "Group Head Leader" &&
         req.user.group &&
         (type === "cbs" || query.type === "cbs") &&
         !(req.user.isCBSLeader && req.user.assignedCBSLocation)
@@ -5228,7 +5186,7 @@ app.post("/api/attendance", authMiddleware, async (req, res) => {
         const bgType = type;
         const bgDay = dayStart;
         const bgBranch =
-          resolvedBranch || req.user.branch || "MOR Head Quarter";
+          resolvedBranch || req.user.branch || "RPA Head Quarter";
         const bgUser = req.user;
         setImmediate(() => {
           (async () => {
@@ -5412,14 +5370,14 @@ app.post("/api/attendance", authMiddleware, async (req, res) => {
           try {
             const prefer =
               bgResolvedGroup ||
-              (bgUser.role === "Group Leader" ? bgUser.group : null);
+              (bgUser.role === "Group Head Leader" ? bgUser.group : null);
             await ensurePerGroupQRSessions({
               type: bgType,
               date: bgDayStart,
               cbsLocation: bgType === "cbs" ? bgCbsLocation : null,
               createdBy: bgUser._id,
               createdByName: bgUser.fullName,
-              branch: bgResolvedBranch || bgUser.branch || "MOR Head Quarter",
+              branch: bgResolvedBranch || bgUser.branch || "RPA Head Quarter",
               preferredGroup: prefer,
             });
           } catch (qrErr) {
@@ -5614,10 +5572,10 @@ app.put("/api/attendance/:id", authMiddleware, async (req, res) => {
               cbsLocation: bgAtt.type === "cbs" ? bgAtt.cbsLocation : null,
               createdBy: bgUserPut._id,
               createdByName: bgUserPut.fullName,
-              branch: bgAtt.branch || bgUserPut.branch || "MOR Head Quarter",
+              branch: bgAtt.branch || bgUserPut.branch || "RPA Head Quarter",
               preferredGroup:
                 bgAtt.group ||
-                (bgUserPut.role === "Group Leader" ? bgUserPut.group : null),
+                (bgUserPut.role === "Group Head Leader" ? bgUserPut.group : null),
             });
           } catch (e) {
             console.error("ensurePerGroupQR after PUT:", e.message);
@@ -5706,11 +5664,11 @@ app.get(
         stewardQuery = { isSteward: true },
         groupQuery = {};
 
-      if (req.user.role === "Group Leader" && req.user.group) {
+      if (req.user.role === "Group Head Leader" && req.user.group) {
         memberQuery.group = req.user.group;
         stewardQuery.group = req.user.group;
         groupQuery.name = req.user.group;
-      } else if (req.user.role === "Branch Head Shepherd" && req.user.branch) {
+      } else if (req.user.role === "Sub Head Leader" && req.user.branch) {
         memberQuery.branch = req.user.branch;
         stewardQuery.branch = req.user.branch;
         groupQuery.branch = req.user.branch;
@@ -5737,7 +5695,7 @@ app.get(
           Member.countDocuments(stewardQuery),
           Group.find(groupQuery).lean(),
           CBSLocation.countDocuments(
-            req.user.role === "Branch Head Shepherd" && req.user.branch
+            req.user.role === "Sub Head Leader" && req.user.branch
               ? { branch: req.user.branch }
               : groupQuery.branch
                 ? { branch: groupQuery.branch }
@@ -5820,7 +5778,7 @@ app.get(
       const query = {};
       if (req.query.branch) {
         query.branch = req.query.branch;
-      } else if (req.user && req.user.role === "Branch Head Shepherd") {
+      } else if (req.user && req.user.role === "Sub Head Leader") {
         query.branch = req.user.branch;
       }
       const memberQuery = query.branch ? { branch: query.branch } : {};
@@ -5872,7 +5830,7 @@ app.get(
 app.post(
   "/api/groups",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "Branch Head Shepherd", "System Admin"),
+  roleMiddleware("Head Leader", "Sub Head Leader", "System Admin"),
   async (req, res) => {
     try {
       const { name, description, leaderId, branch } = req.body;
@@ -5895,13 +5853,13 @@ app.post(
           };
           await User.findByIdAndUpdate(leaderUser._id, {
             isGroupLeader: true,
-            role: "Group Leader",
+            role: "Group Head Leader",
           });
         }
       }
       const group = new Group({
         name,
-        branch: branch || req.user.branch || "MOR Head Quarter",
+        branch: branch || req.user.branch || "RPA Head Quarter",
         description: description || `${name} Ministry Group`,
         isActive: true,
         memberCount: 0,
@@ -5922,7 +5880,7 @@ app.post(
 app.put(
   "/api/groups/:id",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "Branch Head Shepherd", "System Admin"),
+  roleMiddleware("Head Leader", "Sub Head Leader", "System Admin"),
   async (req, res) => {
     try {
       const { name, description, leaderId, assistantLeaderId } = req.body;
@@ -5930,7 +5888,7 @@ app.put(
       if (!group) return res.status(404).json({ error: "Group not found" });
       // Branch Head Shepherd can only update groups in their own branch
       if (
-        req.user.role === "Branch Head Shepherd" &&
+        req.user.role === "Sub Head Leader" &&
         group.branch !== req.user.branch
       )
         return res
@@ -5955,7 +5913,7 @@ app.put(
           group.leaderPhone = u.phoneNumber;
           await User.findByIdAndUpdate(u._id, {
             isGroupLeader: true,
-            role: "Group Leader",
+            role: "Group Head Leader",
             group: group.name,
           });
           await Member.findOneAndUpdate(
@@ -5977,7 +5935,7 @@ app.put(
           group.assistantLeaderPhone = u.phoneNumber;
           await User.findByIdAndUpdate(u._id, {
             isGroupLeader: true,
-            role: "Group Leader",
+            role: "Group Head Leader",
             group: group.name,
           });
         } else if (!assistantLeaderId) {
@@ -5997,14 +5955,14 @@ app.put(
 app.delete(
   "/api/groups/:id",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "Branch Head Shepherd", "System Admin"),
+  roleMiddleware("Head Leader", "Sub Head Leader", "System Admin"),
   async (req, res) => {
     try {
       const group = await Group.findById(req.params.id);
       if (!group) return res.status(404).json({ error: "Group not found" });
       // Branch Head Shepherd can only delete groups in their own branch
       if (
-        req.user.role === "Branch Head Shepherd" &&
+        req.user.role === "Sub Head Leader" &&
         group.branch !== req.user.branch
       )
         return res
@@ -6028,7 +5986,7 @@ app.get(
       const query = {};
       if (req.query.branch) {
         query.branch = req.query.branch;
-      } else if (req.user?.role === "Branch Head Shepherd" && req.user.branch) {
+      } else if (req.user?.role === "Sub Head Leader" && req.user.branch) {
         // Auto-scope to the shepherd's branch so they only see their own locations
         query.branch = req.user.branch;
       }
@@ -6042,7 +6000,7 @@ app.get(
 app.post(
   "/api/cbs-locations",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "Branch Head Shepherd", "System Admin"),
+  roleMiddleware("Head Leader", "Sub Head Leader", "System Admin"),
   async (req, res) => {
     try {
       const { name, leaderId, associatedGroups, branch } = req.body;
@@ -6073,7 +6031,7 @@ app.post(
       }
       const location = new CBSLocation({
         name,
-        branch: branch || req.user.branch || "MOR Head Quarter",
+        branch: branch || req.user.branch || "RPA Head Quarter",
         associatedGroups: associatedGroups || [],
         status: "Active",
         ...leaderInfo,
@@ -6160,7 +6118,7 @@ app.put("/api/cbs-locations/:id", authMiddleware, async (req, res) => {
 app.delete(
   "/api/cbs-locations/:id",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "System Admin"),
+  roleMiddleware("Head Leader", "System Admin"),
   async (req, res) => {
     try {
       const loc = await CBSLocation.findByIdAndDelete(req.params.id);
@@ -6285,7 +6243,7 @@ app.get(
 app.put(
   "/api/criteria",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "System Admin"),
+  roleMiddleware("Head Leader", "System Admin"),
   async (req, res) => {
     try {
       // Allow saving only firstTimerMinAttendance without activity targets
@@ -6346,7 +6304,7 @@ app.get("/api/branches", perf.cached(["Branch"]), async (req, res) => {
 app.post(
   "/api/branches",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "System Admin"),
+  roleMiddleware("Head Leader", "System Admin"),
   async (req, res) => {
     try {
       const { name, description } = req.body;
@@ -6372,7 +6330,7 @@ app.post(
 app.put(
   "/api/branches/:id",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "System Admin"),
+  roleMiddleware("Head Leader", "System Admin"),
   async (req, res) => {
     try {
       const branch = await Branch.findById(req.params.id);
@@ -6407,7 +6365,7 @@ app.put(
 
           // Update User record with Branch Head Shepherd role
           await User.findByIdAndUpdate(shepherd._id, {
-            role: "Branch Head Shepherd",
+            role: "Sub Head Leader",
             branch: branch.name,
             isBranchShepherd: true,
           });
@@ -6416,7 +6374,7 @@ app.put(
           await Member.findOneAndUpdate(
             { phoneNumber: shepherd.phoneNumber },
             {
-              role: "Branch Head Shepherd",
+              role: "Sub Head Leader",
               branch: branch.name,
               isBranchShepherd: true,
             },
@@ -6440,7 +6398,7 @@ app.put(
 app.delete(
   "/api/branches/:id",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "System Admin"),
+  roleMiddleware("Head Leader", "System Admin"),
   async (req, res) => {
     try {
       const b = await Branch.findByIdAndDelete(req.params.id);
@@ -6491,7 +6449,7 @@ app.post("/api/qr/generate", authMiddleware, async (req, res) => {
     // Group Leader always generates for their own group only (never "all")
     // Head/Branch shepherds may pass null/empty = create per-group sessions for all
     let preferredGroup = null;
-    if (req.user.role === "Group Leader" && !isCBSLocLeader) {
+    if (req.user.role === "Group Head Leader" && !isCBSLocLeader) {
       preferredGroup = req.user.group;
     } else if (group && group !== "all" && group !== "All" && group !== "") {
       preferredGroup = group;
@@ -6507,7 +6465,7 @@ app.post("/api/qr/generate", authMiddleware, async (req, res) => {
       cbsLocation: type === "cbs" ? cbsLocation : null,
       createdBy: req.user._id,
       createdByName: req.user.fullName,
-      branch: req.user.branch || "MOR Head Quarter",
+      branch: req.user.branch || "RPA Head Quarter",
       preferredGroup,
     });
 
@@ -6629,7 +6587,7 @@ app.post("/api/qr/scan/:token", authMiddleware, async (req, res) => {
       memberId: member._id,
       memberName: member.fullName,
       group: member.group,
-      branch: member.branch || req.user.branch || "MOR Head Quarter",
+      branch: member.branch || req.user.branch || "RPA Head Quarter",
       membershipStatus: member.membershipStatus,
       scanTime: now,
       timing,
@@ -6683,7 +6641,7 @@ app.post("/api/qr/scan/:token", authMiddleware, async (req, res) => {
             loc,
             userId: req.user._id,
             userName: req.user.fullName,
-            branch: session.branch || req.user.branch || "MOR Head Quarter",
+            branch: session.branch || req.user.branch || "RPA Head Quarter",
           };
           setImmediate(() => {
             (async () => {
@@ -6791,7 +6749,7 @@ app.post("/api/qr/scan/:token", authMiddleware, async (req, res) => {
         date: session.date,
         userId: req.user._id,
         userName: req.user.fullName,
-        branch: session.branch || req.user.branch || "MOR Head Quarter",
+        branch: session.branch || req.user.branch || "RPA Head Quarter",
         group: effectiveGroup,
       };
       setImmediate(() => {
@@ -6842,13 +6800,13 @@ app.post("/api/qr/scan/:token", authMiddleware, async (req, res) => {
 app.get("/api/qr/sessions", authMiddleware, async (req, res) => {
   try {
     let query = {};
-    const isGroupLeader = req.user.role === "Group Leader" && req.user.group;
+    const isGroupLeader = req.user.role === "Group Head Leader" && req.user.group;
     const isCBSLocLeader =
       req.user.isCBSLeader === true && !!req.user.assignedCBSLocation;
 
-    if (req.user.role === "Head Shepherd") {
-      query = { branch: "MOR Head Quarter" };
-    } else if (req.user.role === "Branch Head Shepherd") {
+    if (req.user.role === "Head Leader") {
+      query = { branch: "RPA Head Quarter" };
+    } else if (req.user.role === "Sub Head Leader") {
       if (req.user.branch) {
         query = {
           $or: [{ branch: req.user.branch }, { createdBy: req.user._id }],
@@ -6886,7 +6844,7 @@ app.get("/api/qr/sessions", authMiddleware, async (req, res) => {
               date: day,
               createdBy: glUser._id,
               createdByName: glUser.fullName,
-              branch: glUser.branch || "MOR Head Quarter",
+              branch: glUser.branch || "RPA Head Quarter",
               preferredGroup: glUser.group,
             });
           }
@@ -6923,7 +6881,7 @@ app.get("/api/qr/sessions", authMiddleware, async (req, res) => {
               date: d._id.day,
               createdBy: glUser._id,
               createdByName: glUser.fullName,
-              branch: glUser.branch || "MOR Head Quarter",
+              branch: glUser.branch || "RPA Head Quarter",
               preferredGroup: glUser.group,
             });
           }
@@ -6950,7 +6908,7 @@ app.get("/api/qr/sessions", authMiddleware, async (req, res) => {
                 cbsLocation: glUser.assignedCBSLocation,
                 createdBy: glUser._id,
                 createdByName: glUser.fullName,
-                branch: glUser.branch || "MOR Head Quarter",
+                branch: glUser.branch || "RPA Head Quarter",
                 preferredGroup: glUser.group,
               });
             }
@@ -6995,7 +6953,7 @@ app.get("/api/qr/sessions", authMiddleware, async (req, res) => {
                 cbsLocation: cbsUser.assignedCBSLocation,
                 createdBy: cbsUser._id,
                 createdByName: cbsUser.fullName,
-                branch: cbsUser.branch || "MOR Head Quarter",
+                branch: cbsUser.branch || "RPA Head Quarter",
               });
             }
           },
@@ -7039,14 +6997,14 @@ app.get("/api/qr/sessions/:id", authMiddleware, async (req, res) => {
     if (!session) return res.status(404).json({ error: "Session not found" });
     // Head Shepherd may only view HQ sessions
     if (
-      req.user.role === "Head Shepherd" &&
-      session.branch !== "MOR Head Quarter"
+      req.user.role === "Head Leader" &&
+      session.branch !== "RPA Head Quarter"
     ) {
       return res.status(403).json({ error: "Access denied" });
     }
     // Group leaders may only view their own group's session
     if (
-      req.user.role === "Group Leader" &&
+      req.user.role === "Group Head Leader" &&
       session.group &&
       session.group !== req.user.group
     ) {
@@ -7062,7 +7020,7 @@ app.get("/api/qr/sessions/:id", authMiddleware, async (req, res) => {
 
     // Scope to the viewer's group when they are a group leader
     const viewGroup =
-      req.user.role === "Group Leader" ? req.user.group : session.group || null;
+      req.user.role === "Group Head Leader" ? req.user.group : session.group || null;
 
     if (viewGroup) {
       out.scans = (out.scans || []).filter((s) => s.group === viewGroup);
@@ -7189,8 +7147,8 @@ app.get("/api/qr/sessions/:id", authMiddleware, async (req, res) => {
 app.get("/api/assignments", authMiddleware, async (req, res) => {
   try {
     let query = {};
-    if (req.user.role === "Group Leader") query.group = req.user.group;
-    else if (req.user.role === "Branch Head Shepherd")
+    if (req.user.role === "Group Head Leader") query.group = req.user.group;
+    else if (req.user.role === "Sub Head Leader")
       query.branch = req.user.branch;
     else if (
       MEMBER_LEVEL_ROLES.includes(req.user.role) &&
@@ -7246,9 +7204,9 @@ app.post(
   "/api/assignments",
   authMiddleware,
   roleMiddleware(
-    "Head Shepherd",
-    "Branch Head Shepherd",
-    "Group Leader",
+    "Head Leader",
+    "Sub Head Leader",
+    "Group Head Leader",
     "System Admin",
   ),
   async (req, res) => {
@@ -7286,7 +7244,7 @@ app.post(
 
       const member = await Member.findById(memberId);
       if (!member) return res.status(404).json({ error: "Member not found" });
-      if (req.user.role === "Group Leader" && member.group !== req.user.group)
+      if (req.user.role === "Group Head Leader" && member.group !== req.user.group)
         return res
           .status(403)
           .json({ error: "You can only assign members in your own group" });
@@ -7310,7 +7268,7 @@ app.post(
         memberPhone: member.phoneNumber,
         memberStatus: member.membershipStatus,
         group: member.group,
-        branch: member.branch || "MOR Head Quarter",
+        branch: member.branch || "RPA Head Quarter",
         notes: notes || "",
       });
       await assignment.save();
@@ -7333,9 +7291,9 @@ app.delete(
   "/api/assignments/:id",
   authMiddleware,
   roleMiddleware(
-    "Head Shepherd",
-    "Branch Head Shepherd",
-    "Group Leader",
+    "Head Leader",
+    "Sub Head Leader",
+    "Group Head Leader",
     "System Admin",
   ),
   async (req, res) => {
@@ -7359,8 +7317,8 @@ app.delete(
 app.get("/api/reports", authMiddleware, async (req, res) => {
   try {
     let query = {};
-    if (req.user.role === "Group Leader") query.targetGroup = req.user.group;
-    else if (req.user.role === "Branch Head Shepherd" && req.user.branch) {
+    if (req.user.role === "Group Head Leader") query.targetGroup = req.user.group;
+    else if (req.user.role === "Sub Head Leader" && req.user.branch) {
       // Show reports targeted at this branch OR general system reports
       query = {
         $or: [{ targetBranch: req.user.branch }, { scope: "general" }],
@@ -7378,7 +7336,7 @@ app.post("/api/reports", authMiddleware, async (req, res) => {
     const { title, body, type, targetGroup, targetBranch } = req.body;
     const scope = targetGroup ? "group" : targetBranch ? "branch" : "general";
     const sentToUsers = await User.find(
-      { role: { $in: ["Head Shepherd", "System Admin"] } },
+      { role: { $in: ["Head Leader", "System Admin"] } },
       { _id: 1, fullName: 1, role: 1 },
     );
     const report = new Report({
@@ -7405,7 +7363,7 @@ app.post("/api/reports", authMiddleware, async (req, res) => {
     // (personal to each HS). Group-scoped reports keep type "report" + targetGroup.
     const hsRecipients = await User.find(
       {
-        role: { $in: ["Head Shepherd", "System Admin"] },
+        role: { $in: ["Head Leader", "System Admin"] },
         approvalStatus: { $ne: "pending" },
       },
       { _id: 1 },
@@ -7465,11 +7423,11 @@ function normalizeReminderData(body, user) {
     targetGroup: body.targetGroup || undefined,
     targetBranch: body.targetBranch || undefined,
   };
-  if (user.role === "Group Leader") {
+  if (user.role === "Group Head Leader") {
     data.targetScope = "group";
     data.targetGroup = user.group || undefined;
     data.targetBranch = user.branch || undefined;
-  } else if (user.role === "Branch Head Shepherd") {
+  } else if (user.role === "Sub Head Leader") {
     data.targetScope = "branch";
     data.targetBranch = user.branch || undefined;
     data.targetGroup = undefined;
@@ -7496,13 +7454,13 @@ function normalizeReminderData(body, user) {
 }
 
 function reminderInUserScope(reminder, user) {
-  if (["Head Shepherd", "System Admin"].includes(user.role)) return true;
-  if (user.role === "Branch Head Shepherd")
+  if (["Head Leader", "System Admin"].includes(user.role)) return true;
+  if (user.role === "Sub Head Leader")
     return (
       reminder.targetBranch === user.branch ||
       reminder.createdBy?.toString() === user._id.toString()
     );
-  if (user.role === "Group Leader")
+  if (user.role === "Group Head Leader")
     return (
       reminder.targetGroup === user.group ||
       reminder.createdBy?.toString() === user._id.toString()
@@ -7513,15 +7471,15 @@ function reminderInUserScope(reminder, user) {
 app.get("/api/notification-schedules", authMiddleware, async (req, res) => {
   try {
     let query = {};
-    if (req.user.role === "Branch Head Shepherd")
+    if (req.user.role === "Sub Head Leader")
       query = {
         $or: [{ targetBranch: req.user.branch }, { createdBy: req.user._id }],
       };
-    else if (req.user.role === "Group Leader")
+    else if (req.user.role === "Group Head Leader")
       query = {
         $or: [{ targetGroup: req.user.group }, { createdBy: req.user._id }],
       };
-    else if (!["Head Shepherd", "System Admin"].includes(req.user.role))
+    else if (!["Head Leader", "System Admin"].includes(req.user.role))
       return res.status(403).json({ error: "Access denied" });
     res.json(await NotifSchedule.find(query).sort({ createdAt: -1 }).lean());
   } catch (error) {
@@ -7532,7 +7490,7 @@ app.get("/api/notification-schedules", authMiddleware, async (req, res) => {
 app.post(
   "/api/notification-schedules",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "Branch Head Shepherd", "Group Leader"),
+  roleMiddleware("Head Leader", "Sub Head Leader", "Group Head Leader"),
   async (req, res) => {
     try {
       const schedData = normalizeReminderData(req.body, req.user);
@@ -7552,7 +7510,7 @@ app.post(
 app.put(
   "/api/notification-schedules/:id",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "Branch Head Shepherd", "Group Leader"),
+  roleMiddleware("Head Leader", "Sub Head Leader", "Group Head Leader"),
   async (req, res) => {
     try {
       const s = await NotifSchedule.findById(req.params.id);
@@ -7579,7 +7537,7 @@ app.put(
 app.delete(
   "/api/notification-schedules/:id",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "Branch Head Shepherd", "Group Leader"),
+  roleMiddleware("Head Leader", "Sub Head Leader", "Group Head Leader"),
   async (req, res) => {
     try {
       const s = await NotifSchedule.findById(req.params.id);
@@ -7791,16 +7749,16 @@ app.post("/api/notifications/read-all", authMiddleware, async (req, res) => {
 app.post(
   "/api/notifications",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "Branch Head Shepherd", "Group Leader"),
+  roleMiddleware("Head Leader", "Sub Head Leader", "Group Head Leader"),
   async (req, res) => {
     try {
       // Only Head Shepherds, Branch Head Shepherds, and Group Leaders may
       // manually send notifications. Members cannot send notifications.
-      if (req.user.role === "Group Leader") {
+      if (req.user.role === "Group Head Leader") {
         req.body.type = "group";
         req.body.targetGroup = req.user.group;
         req.body.targetBranch = req.user.branch || req.body.targetBranch;
-      } else if (req.user.role === "Branch Head Shepherd") {
+      } else if (req.user.role === "Sub Head Leader") {
         // Branch-scoped unless they explicitly mark general with no branch
         if (req.body.type !== "general") {
           req.body.targetBranch =
@@ -7841,7 +7799,7 @@ app.post("/api/notifications/:id/read", authMiddleware, async (req, res) => {
 // Branch Shepherd: permanently clear only notifications belonging to their branch.
 app.delete("/api/notifications/clear", authMiddleware, async (req, res) => {
   try {
-    if (["Head Shepherd", "System Admin"].includes(req.user.role)) {
+    if (["Head Leader", "System Admin"].includes(req.user.role)) {
       const result = await Notification.deleteMany({});
       return res.json({
         message: "All notifications cleared",
@@ -7849,7 +7807,7 @@ app.delete("/api/notifications/clear", authMiddleware, async (req, res) => {
       });
     }
 
-    if (req.user.role === "Branch Head Shepherd" && req.user.branch) {
+    if (req.user.role === "Sub Head Leader" && req.user.branch) {
       const branchGroups = await Group.find({ branch: req.user.branch })
         .select("name")
         .lean();
@@ -7900,7 +7858,7 @@ app.delete("/api/notifications/:id", authMiddleware, async (req, res) => {
 app.get("/api/media", authMiddleware, async (req, res) => {
   try {
     let query = {};
-    if (req.user.role === "Branch Head Shepherd" && req.user.branch) {
+    if (req.user.role === "Sub Head Leader" && req.user.branch) {
       query.branch = req.user.branch;
     }
     res.json(await Media.find(query).sort({ createdAt: -1 }));
@@ -7986,11 +7944,11 @@ app.get("/api/activity-logs", authMiddleware, async (req, res) => {
     const { limit = 100 } = req.query;
     let query = {};
     // Branch Head Shepherd sees their branch logs + any logs where branch is unset
-    if (req.user.role === "Branch Head Shepherd" && req.user.branch) {
+    if (req.user.role === "Sub Head Leader" && req.user.branch) {
       query = {
         $or: [{ branch: req.user.branch }, { branch: null }, { branch: "" }],
       };
-    } else if (req.user.role === "Group Leader") {
+    } else if (req.user.role === "Group Head Leader") {
       // Group leaders see all logs — client filters by group member names
       query = {};
     }
@@ -8281,14 +8239,14 @@ async function runQuarterlyStatusUpdate(quarterDate) {
 
       const groupLeaderUser = await User.findOne({
         group: group.name,
-        role: "Group Leader",
+        role: "Group Head Leader",
         ...(group.branch ? { branch: group.branch } : {}),
       });
       const headShepherds = await User.find({
         $or: [
-          { role: "Head Shepherd" },
+          { role: "Head Leader" },
           ...(group.branch
-            ? [{ role: "Branch Head Shepherd", branch: group.branch }]
+            ? [{ role: "Sub Head Leader", branch: group.branch }]
             : []),
         ],
         approvalStatus: { $ne: "pending" },
@@ -8322,7 +8280,7 @@ async function runQuarterlyStatusUpdate(quarterDate) {
           memberName: member.fullName,
           memberPhone: member.phoneNumber,
           group: group.name,
-          branch: member.branch || group.branch || "MOR Head Quarter",
+          branch: member.branch || group.branch || "RPA Head Quarter",
           fromStatus,
           toStatus: result.toStatus,
           direction,
@@ -8349,7 +8307,7 @@ async function runQuarterlyStatusUpdate(quarterDate) {
             memberName: member.fullName,
             memberPhone: member.phoneNumber,
             group: group.name,
-            branch: member.branch || group.branch || "MOR Head Quarter",
+            branch: member.branch || group.branch || "RPA Head Quarter",
             fromStatus,
             toStatus: result.toStatus,
             direction,
@@ -8602,9 +8560,9 @@ app.get("/api/status-updates", authMiddleware, async (req, res) => {
   try {
     const { quarter, status, group } = req.query;
     const query = {};
-    if (req.user.role === "Group Leader") {
+    if (req.user.role === "Group Head Leader") {
       query.group = req.user.group;
-    } else if (req.user.role === "Branch Head Shepherd") {
+    } else if (req.user.role === "Sub Head Leader") {
       query.branch = req.user.branch;
     }
     if (quarter) query.quarter = quarter;
@@ -8612,10 +8570,10 @@ app.get("/api/status-updates", authMiddleware, async (req, res) => {
     if (
       group &&
       [
-        "Head Shepherd",
-        "Branch Head Shepherd",
+        "Head Leader",
+        "Sub Head Leader",
         "System Admin",
-        "CBS Coordinator",
+        "Tuesday Prayer Coordinator",
         "Evangelism Coordinator",
       ].includes(req.user.role)
     ) {
@@ -8644,9 +8602,9 @@ app.post(
   "/api/status-updates",
   authMiddleware,
   roleMiddleware(
-    "Group Leader",
-    "Head Shepherd",
-    "Branch Head Shepherd",
+    "Group Head Leader",
+    "Head Leader",
+    "Sub Head Leader",
     "System Admin",
   ),
   async (req, res) => {
@@ -8688,7 +8646,7 @@ app.post(
         memberName,
         memberPhone,
         group: group || req.user.group,
-        branch: branch || req.user.branch || "MOR Head Quarter",
+        branch: branch || req.user.branch || "RPA Head Quarter",
         fromStatus,
         toStatus,
         direction,
@@ -8710,7 +8668,7 @@ app.post(
 app.post(
   "/api/status-updates/run",
   authMiddleware,
-  roleMiddleware("Head Shepherd", "System Admin"),
+  roleMiddleware("Head Leader", "System Admin"),
   async (req, res) => {
     try {
       const { quarter } = req.body; // optional: "Q1 2025" → parse year+qtr
@@ -8734,7 +8692,7 @@ app.post(
 app.patch(
   "/api/status-updates/:id/review",
   authMiddleware,
-  roleMiddleware("Group Leader", "Head Shepherd", "System Admin"),
+  roleMiddleware("Group Head Leader", "Head Leader", "System Admin"),
   async (req, res) => {
     try {
       const { action, note } = req.body; // action: "approve" | "reject"
@@ -8742,7 +8700,7 @@ app.patch(
       if (!record) return res.status(404).json({ error: "Record not found" });
       if (record.status !== "pending")
         return res.status(400).json({ error: "Not pending" });
-      if (req.user.role === "Group Leader" && record.group !== req.user.group)
+      if (req.user.role === "Group Head Leader" && record.group !== req.user.group)
         return res.status(403).json({ error: "Not your group" });
 
       record.status = action === "approve" ? "approved" : "rejected";
@@ -8798,7 +8756,7 @@ app.patch(
         const [headShepherds, branchShepherds] = await Promise.all([
           User.find(
             {
-              role: "Head Shepherd",
+              role: "Head Leader",
               approvalStatus: { $ne: "pending" },
             },
             { _id: 1 },
@@ -8806,7 +8764,7 @@ app.patch(
           record.branch
             ? User.find(
                 {
-                  role: "Branch Head Shepherd",
+                  role: "Sub Head Leader",
                   branch: record.branch,
                   approvalStatus: { $ne: "pending" },
                 },
@@ -8872,9 +8830,9 @@ app.get("/api/status-change-log", authMiddleware, async (req, res) => {
     const query = {};
 
     // Scope by role
-    if (req.user.role === "Group Leader") {
+    if (req.user.role === "Group Head Leader") {
       query.group = req.user.group;
-    } else if (req.user.role === "Branch Head Shepherd") {
+    } else if (req.user.role === "Sub Head Leader") {
       query.branch = req.user.branch;
     }
 
@@ -8884,10 +8842,10 @@ app.get("/api/status-change-log", authMiddleware, async (req, res) => {
     if (
       group &&
       [
-        "Head Shepherd",
-        "Branch Head Shepherd",
+        "Head Leader",
+        "Sub Head Leader",
         "System Admin",
-        "CBS Coordinator",
+        "Tuesday Prayer Coordinator",
         "Evangelism Coordinator",
       ].includes(req.user.role)
     ) {
@@ -8908,8 +8866,8 @@ app.get("/api/status-change-log", authMiddleware, async (req, res) => {
 app.get("/api/status-change-log/quarters", authMiddleware, async (req, res) => {
   try {
     const query = {};
-    if (req.user.role === "Group Leader") query.group = req.user.group;
-    else if (req.user.role === "Branch Head Shepherd")
+    if (req.user.role === "Group Head Leader") query.group = req.user.group;
+    else if (req.user.role === "Sub Head Leader")
       query.branch = req.user.branch;
     const quarters = await StatusChangeLog.distinct("quarter", query);
     res.json(quarters.sort().reverse());
@@ -8924,7 +8882,7 @@ app.get("/api/status-change-log/quarters", authMiddleware, async (req, res) => {
 app.post(
   "/api/status-change-log",
   authMiddleware,
-  roleMiddleware("Group Leader", "Head Shepherd", "System Admin"),
+  roleMiddleware("Group Head Leader", "Head Leader", "System Admin"),
   async (req, res) => {
     try {
       const {
@@ -8981,7 +8939,7 @@ app.post(
       if (changeType === "auto") {
         const member = await Member.findById(memberId);
         if (!member) return res.status(404).json({ error: "Member not found" });
-        if (req.user.role === "Group Leader" && member.group !== req.user.group)
+        if (req.user.role === "Group Head Leader" && member.group !== req.user.group)
           return res.status(403).json({ error: "Not your group" });
 
         await Member.findByIdAndUpdate(memberId, {
@@ -9006,7 +8964,7 @@ app.post(
               memberName,
               memberPhone,
               group: group || req.user.group,
-              branch: branch || member.branch || "MOR Head Quarter",
+              branch: branch || member.branch || "RPA Head Quarter",
               fromStatus,
               toStatus,
               direction,
@@ -9029,7 +8987,7 @@ app.post(
         memberName,
         memberPhone,
         group: group || req.user.group,
-        branch: branch || "MOR Head Quarter",
+        branch: branch || "RPA Head Quarter",
         fromStatus,
         toStatus,
         direction,
@@ -9469,7 +9427,7 @@ async function initializeDatabase() {
       console.warn("   ⚠ Status migration skipped:", migErr.message);
     }
     const branches = [
-      "MOR Head Quarter",
+      "RPA Head Quarter",
       "MOR Eastern Branch",
       "MOR BO Branch",
     ];
@@ -9488,7 +9446,7 @@ async function initializeDatabase() {
       if (!(await Group.findOne({ name: groupName }))) {
         await Group.create({
           name: groupName,
-          branch: "MOR Head Quarter",
+          branch: "RPA Head Quarter",
           isActive: true,
           memberCount: 0,
           stewardCount: 0,
@@ -9562,9 +9520,9 @@ app.get(
       const memberId = memberRecord?._id?.toString();
       const userId = req.user._id?.toString();
       const hasAccess =
-        req.user.role === "Head Shepherd" ||
-        req.user.role === "Branch Head Shepherd" ||
-        req.user.role === "Group Leader" ||
+        req.user.role === "Head Leader" ||
+        req.user.role === "Sub Head Leader" ||
+        req.user.role === "Group Head Leader" ||
         assignment.memberName === req.user.fullName ||
         assignment.assignedToName === req.user.fullName ||
         (memberId &&
@@ -9724,10 +9682,10 @@ app.get(
   "/api/comprehensive-report",
   authMiddleware,
   roleMiddleware(
-    "Head Shepherd",
-    "Branch Head Shepherd",
+    "Head Leader",
+    "Sub Head Leader",
     "System Admin",
-    "CBS Coordinator",
+    "Tuesday Prayer Coordinator",
     "Evangelism Coordinator",
   ),
   async (req, res) => {
@@ -9735,7 +9693,7 @@ app.get(
       const { branch, quarter } = req.query;
       // Coordinators are locked to their activity type
       let forcedType = null;
-      if (req.user.role === "CBS Coordinator") forcedType = "cbs";
+      if (req.user.role === "Tuesday Prayer Coordinator") forcedType = "cbs";
       else if (req.user.role === "Evangelism Coordinator")
         forcedType = "evangelism";
       const typeFilter =
@@ -9995,7 +9953,7 @@ app.get(
       const bestOverallMembers = findBestMembers(allSessions);
 
       // ── 6. Best Group Leader/s (own attendance + group performance) ──
-      const leaderQuery = { role: "Group Leader" };
+      const leaderQuery = { role: "Group Head Leader" };
       if (targetBranch) leaderQuery.branch = targetBranch;
       const leaders = await User.find(leaderQuery).lean();
       const leaderLeaderboard = [];
