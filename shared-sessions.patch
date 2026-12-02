@@ -1,0 +1,453 @@
+--- a/server.js	2026-10-12 18:54:22.129477370 +0000
++++ b/server.js	2026-10-12 18:54:40.238216724 +0000
+@@ -865,6 +865,10 @@
+   .then(() => {
+     console.log("✅ Connected to MongoDB Atlas!");
+     initializeDatabase();
++    // Heal legacy data: make sure every group has every shared session.
++    syncSharedSessions()
++      .then((n) => n && console.log(`🔁 Shared sessions created on startup: ${n}`))
++      .catch(() => {});
+   })
+   .catch((err) => {
+     console.error("❌ MongoDB error:", err.message);
+@@ -968,98 +972,189 @@
+ 
+ 
+ /**
+- * propagateSharedSessionToAllGroups
++ * SHARED SESSIONS
+  * ─────────────────────────────────────────────────────────────────────────────
+- * When any group (or head shepherd) starts a new attendance session for a
+- * calendar date, every other group must get the same session date so that:
+- *   • session counts match across groups
+- *   • group leaders see the session in their register
+- *   • members see the session in their history (as absent until marked)
++ * A "session" is one Attendance document per (type, group, calendar day).
++ * Once ANY group marks fellowship / evangelism for a day, every other active
++ * group (in every branch) must also have a session for that day, with all of
++ * its members marked "absent" until their own leader marks them. That is what
++ * makes session counts equal across groups and lets members see sessions that
++ * were started by a different group.
+  *
+- * For each other group that does not already have a type+date record, create
+- * one with all of that group's members marked absent.
+- * CBS sessions are scoped by cbsLocation and are not expanded per-group here
+- * (group leaders filter CBS client-side to their members).
++ * CBS is location-scoped and seminars are not per-group, so they are skipped.
+  */
+-async function propagateSharedSessionToAllGroups(sourceAttendance) {
+-  try {
+-    const { type, date, cbsLocation } = sourceAttendance;
+-    if (!type || !date) return;
+-    // Only fellowship & evangelism are stored per-group; CBS is location-scoped.
+-    if (type === "cbs" || type === "seminar") return;
+-
+-    const dayStart = new Date(date);
+-    dayStart.setUTCHours(0, 0, 0, 0);
+-    const dayEnd = new Date(dayStart);
+-    dayEnd.setUTCDate(dayEnd.getUTCDate() + 1);
+-
+-    // All active groups across every branch
+-    const groups = await Group.find({ isActive: { $ne: false } })
+-      .select("name branch")
+-      .lean();
+-    if (!groups.length) return;
+-
+-    const sourceGroup = sourceAttendance.group || null;
++const SHARED_SESSION_TYPES = ["fellowship", "evangelism"];
++const _sessionDayKey = (d) => new Date(d).toISOString().slice(0, 10);
+ 
+-    // Only expand when a specific group started the session. A null-group
+-    // ("All Groups") record already covers members across groups; creating
+-    // per-group copies would double-count sessions for leaders.
+-    if (!sourceGroup) return;
+-
+-    for (const g of groups) {
+-      if (!g.name) continue;
+-      // Skip the group that already has this session (source)
+-      if (g.name === sourceGroup) continue;
++/**
++ * createMissingGroupSessions
++ * Idempotent core. For every {type, day} in `days` and every group in `groups`
++ * that does not yet have a session, insert one (all members absent).
++ * Returns the number of sessions created.
++ */
++async function createMissingGroupSessions({
++  days,
++  groups,
++  recordedBy = null,
++  recordedByName = "System (shared session)",
++}) {
++  if (!days.length || !groups.length) return 0;
++
++  const names = groups.map((g) => g.name);
++  const dayStarts = days.map((d) => new Date(d.day + "T00:00:00.000Z"));
++  const minDay = new Date(Math.min(...dayStarts));
++  const maxDay = new Date(Math.max(...dayStarts));
++  maxDay.setUTCDate(maxDay.getUTCDate() + 1);
++
++  // One query: which (type, group, day) combinations already exist?
++  const existingDocs = await Attendance.find({
++    type: { $in: SHARED_SESSION_TYPES },
++    group: { $in: names },
++    date: { $gte: minDay, $lt: maxDay },
++  })
++    .select("type group date")
++    .lean();
++  const have = new Set(
++    existingDocs.map((a) => `${a.type}|${a.group}|${_sessionDayKey(a.date)}`),
++  );
+ 
+-      const existing = await Attendance.findOne({
+-        type,
+-        group: g.name,
+-        date: { $gte: dayStart, $lt: dayEnd },
+-      })
+-        .select("_id")
+-        .lean();
+-      if (existing) continue;
++  // One query: members of all target groups
++  const members = await Member.find({ group: { $in: names } })
++    .select("_id fullName group")
++    .lean();
++  const byGroup = {};
++  members.forEach((m) => {
++    (byGroup[m.group] = byGroup[m.group] || []).push(m);
++  });
+ 
+-      // Load members of this group
+-      const members = await Member.find({ group: g.name })
+-        .select("_id fullName")
+-        .lean();
+-      // Still create an empty session so the date/count exists even with 0 members
+-      const records = members.map((m) => ({
++  const toInsert = [];
++  for (const g of groups) {
++    const groupMembers = byGroup[g.name] || [];
++    for (const d of days) {
++      if (have.has(`${d.type}|${g.name}|${d.day}`)) continue;
++      const records = groupMembers.map((m) => ({
+         memberId: m._id,
+         memberName: m.fullName,
+         status: "absent",
+         checkInTime: null,
+         scanMethod: "manual",
+       }));
+-      const total = records.length;
+-
+-      await Attendance.create({
+-        type,
++      toInsert.push({
++        type: d.type,
+         group: g.name,
+         branch: g.branch || null,
+-        date: dayStart,
++        date: new Date(d.day + "T00:00:00.000Z"),
+         records,
+         stats: {
+-          total,
++          total: records.length,
+           present: 0,
+-          absent: total,
++          absent: records.length,
+           percentage: 0,
+         },
+-        recordedBy: sourceAttendance.recordedBy || null,
+-        recordedByName:
+-          sourceAttendance.recordedByName ||
+-          "System (shared session)",
++        recordedBy,
++        recordedByName,
+       });
+     }
++  }
++  if (!toInsert.length) return 0;
++  try {
++    await Attendance.insertMany(toInsert, { ordered: false });
++  } catch (err) {
++    // ordered:false keeps going past individual failures — log and carry on
++    console.error("createMissingGroupSessions insertMany:", err.message);
++  }
++  return toInsert.length;
++}
++
++/**
++ * propagateSharedSessionToAllGroups
++ * PUSH: a group just started a session → give every other group the same day.
++ * Called from POST /api/attendance and from the QR scan route.
++ */
++async function propagateSharedSessionToAllGroups(sourceAttendance) {
++  try {
++    const { type, date } = sourceAttendance;
++    if (!type || !date) return;
++    if (!SHARED_SESSION_TYPES.includes(type)) return;
++    // A null-group ("All Groups") record already covers its members; per-group
++    // copies would double-count sessions for leaders.
++    if (!sourceAttendance.group) return;
+ 
+-    // Also ensure a null-group / branch-null "template" is not required —
+-    // per-group docs above are enough for leaders and members.
++    const groups = await Group.find({ isActive: { $ne: false } })
++      .select("name branch")
++      .lean();
++    await createMissingGroupSessions({
++      days: [{ type, day: _sessionDayKey(date) }],
++      groups: groups.filter((g) => g.name && g.name !== sourceAttendance.group),
++      recordedBy: sourceAttendance.recordedBy || null,
++      recordedByName:
++        sourceAttendance.recordedByName || "System (shared session)",
++    });
+   } catch (err) {
+     console.error("propagateSharedSessionToAllGroups error:", err.message);
+   }
+ }
+ 
++/**
++ * syncSharedSessions
++ * PULL: make sure the given groups (default: all active groups) have a session
++ * for every day on which ANY group has a fellowship / evangelism session.
++ * Heals legacy data, QR-created sessions, brand-new groups, etc.
++ */
++async function syncSharedSessions(groupFilter = null) {
++  try {
++    const days = await Attendance.aggregate([
++      {
++        $match: {
++          type: { $in: SHARED_SESSION_TYPES },
++          group: { $ne: null },
++        },
++      },
++      {
++        $group: {
++          _id: {
++            type: "$type",
++            day: {
++              $dateToString: {
++                format: "%Y-%m-%d",
++                date: "$date",
++                timezone: "UTC",
++              },
++            },
++          },
++        },
++      },
++    ]);
++    if (!days.length) return 0;
++
++    let groups = await Group.find({ isActive: { $ne: false } })
++      .select("name branch")
++      .lean();
++    if (groupFilter) {
++      const wanted = new Set([].concat(groupFilter));
++      groups = groups.filter((g) => wanted.has(g.name));
++    }
++    return await createMissingGroupSessions({
++      days: days.map((d) => ({ type: d._id.type, day: d._id.day })),
++      groups: groups.filter((g) => g.name),
++    });
++  } catch (err) {
++    console.error("syncSharedSessions error:", err.message);
++    return 0;
++  }
++}
++
++// Throttled per-group pull used by GET /api/attendance so a leader / member
++// always sees every shared session the first time they open the app.
++const _groupSyncAt = new Map();
++async function ensureGroupSharedSessions(groupName) {
++  if (!groupName) return;
++  const last = _groupSyncAt.get(groupName) || 0;
++  if (Date.now() - last < 60 * 1000) return;
++  _groupSyncAt.set(groupName, Date.now());
++  await syncSharedSessions(groupName);
++}
++
+ 
+ /**
+  * Who should see / receive a notification (in-app + push)?
+@@ -2281,35 +2376,16 @@
+       { new: true, runValidators: false },
+     );
+ 
+-    // ── TRANSFER FIX: When branch or group changes, migrate all Attendance
+-    //    records that contain this member so they remain visible in the new
+-    //    branch/group context.  We update every Attendance document whose
+-    //    records[] array includes this memberId AND whose branch/group still
+-    //    matches the old values (i.e. the session was recorded while the
+-    //    member was in the old location).  We do NOT touch sessions from
+-    //    a different branch/group — those belong to other members' history.
++    // ── TRANSFER: When branch or group changes ────────────────────────────
++    //    Sessions are shared by every group, so we must NOT relabel session
++    //    documents to the new group/branch. (Doing so moved the old group's
++    //    whole session — all its members' records — into the new group, which
++    //    made the old group lose sessions and the new group get duplicates.)
++    //    The member keeps their history because it is matched by
++    //    records.memberId; we only add them (absent) to the new group's
++    //    existing sessions so the new leader's register is complete.
+     // ──────────────────────────────────────────────────────────────────────
+     if (branchChanged || groupChanged) {
+-      // Build a filter that matches sessions tied to the member's OLD location
+-      const sessionFilter = { "records.memberId": member._id };
+-      if (oldGroup) {
+-        // Session was saved for the old group (or null = "All Groups")
+-        sessionFilter.$or = [{ group: oldGroup }, { group: null }];
+-      } else {
+-        // Member had no group — match sessions with no group assigned
+-        sessionFilter.group = null;
+-      }
+-      if (oldBranch && oldBranch !== "MOR Head Quarter") {
+-        sessionFilter.branch = oldBranch;
+-      }
+-
+-      // Build the fields to update on those sessions
+-      const sessionUpdate = {};
+-      if (branchChanged) sessionUpdate.branch = newBranch;
+-      if (groupChanged) sessionUpdate.group = newGroup;
+-
+-      await Attendance.updateMany(sessionFilter, { $set: sessionUpdate });
+-
+       // Also update the memberName snapshot inside each record sub-document
+       // in case the full name was changed at the same time as the transfer.
+       if (req.body.fullName && req.body.fullName !== member.fullName) {
+@@ -2327,6 +2403,10 @@
+         );
+       }
+ 
++      // Put the member into every session the new group already has
++      // (as absent). Safe to repeat — skips sessions that already list them.
++      if (updatedMember) backfillAbsentForNewMember(updatedMember);
++
+       // Decrement old group member count; increment new group member count
+       if (groupChanged) {
+         if (oldGroup)
+@@ -2801,41 +2881,11 @@
+       return res.status(403).json({ error: "Forbidden" });
+     }
+ 
+-    // Unique source sessions: one per type+group+calendar-day (group must be set)
+-    const sources = await Attendance.aggregate([
+-      {
+-        $match: {
+-          type: { $in: ["fellowship", "evangelism"] },
+-          group: { $ne: null },
+-        },
+-      },
+-      {
+-        $group: {
+-          _id: {
+-            type: "$type",
+-            group: "$group",
+-            day: {
+-              $dateToString: {
+-                format: "%Y-%m-%d",
+-                date: "$date",
+-                timezone: "UTC",
+-              },
+-            },
+-          },
+-          doc: { $first: "$$ROOT" },
+-        },
+-      },
+-    ]);
+-
+-    let propagated = 0;
+-    for (const s of sources) {
+-      await propagateSharedSessionToAllGroups(s.doc);
+-      propagated += 1;
+-    }
++    const created = await syncSharedSessions();
+ 
+     res.json({
+       message: "Shared sessions synced across groups",
+-      sourceSessionsProcessed: propagated,
++      sessionsCreated: created,
+     });
+   } catch (e) {
+     console.error("sync-shared-sessions error:", e);
+@@ -2847,6 +2897,7 @@
+   try {
+     const { type, group, cbsLocation, date, branch } = req.query;
+     let query = {};
++    let memberForDedupe = null;
+     if (type) query.type = type;
+     const groupFilter =
+       group && group !== "" && group !== "null" ? group : null;
+@@ -2961,17 +3012,23 @@
+       const member = await Member.findOne({
+         phoneNumber: req.user.phoneNumber,
+       })
+-        .select("_id fullName")
++        .select("_id fullName group")
+         .lean();
+       if (member) {
++        // Make sure sessions started by other groups exist for this member's
++        // group (absent until their own leader marks them).
++        await ensureGroupSharedSessions(member.group);
+         // Match sessions where this member has a record — by memberId (backfilled)
+         // or by memberName (manually recorded before account existed).
+         query.$or = [
+           { "records.memberId": member._id },
+           { "records.memberName": member.fullName },
+         ];
++        memberForDedupe = member;
+       }
+     } else if (req.user.role === "Group Leader" && req.user.group) {
++      // Pull any shared session this group is still missing before reading.
++      await ensureGroupSharedSessions(req.user.group);
+       // ALWAYS include records for this leader's group AND records saved with
+       // group: null (i.e. "All Groups" marked by head/branch shepherd).
+       // Also include records with branch: null (saved by Head Shepherd for all branches).
+@@ -2998,7 +3055,31 @@
+         "type branch group cbsLocation date stats recordedByName createdAt",
+       );
+     }
+-    const records = await q;
++    let records = await q;
++
++    // A member must see ONE session per (type, day[, CBS location]) — never two
++    // (e.g. after a group transfer, or when a Head Shepherd "All Groups" record
++    // and a group record exist for the same day). Keep the record where they
++    // were present, else the one for their current group, else the first.
++    if (memberForDedupe && Array.isArray(records) && !req.query.summary) {
++      const myId = String(memberForDedupe._id);
++      const pick = new Map();
++      for (const rec of records) {
++        const key = `${rec.type}|${_sessionDayKey(rec.date)}|${rec.type === "cbs" ? rec.cbsLocation || "" : ""}`;
++        const mine = (rec.records || []).find(
++          (r) =>
++            (r.memberId && String(r.memberId) === myId) ||
++            r.memberName === memberForDedupe.fullName,
++        );
++        const score =
++          (mine && mine.status === "present" ? 2 : 0) +
++          (rec.group && rec.group === memberForDedupe.group ? 1 : 0);
++        const cur = pick.get(key);
++        if (!cur || score > cur.score) pick.set(key, { rec, score });
++      }
++      const keep = new Set([...pick.values()].map((v) => String(v.rec._id)));
++      records = records.filter((r) => keep.has(String(r._id)));
++    }
+     res.set("Cache-Control", "private, max-age=15");
+     res.json(records);
+   } catch (error) {
+@@ -3299,6 +3380,9 @@
+         ...leaderInfo,
+       });
+       await group.save();
++      // A brand-new group must immediately inherit every session that already
++      // exists (all members absent) so its session count matches other groups.
++      syncSharedSessions(group.name).catch(() => {});
+       await logActivity(`created group "${name}"`, req.user);
+       res.status(201).json(group);
+     } catch (error) {
+@@ -3880,6 +3964,9 @@
+         recordedByName: "QR Scan",
+       });
+       await attendance.save();
++      // First scan of the day for this group started the session → every other
++      // group must get the same session date (members absent until marked).
++      await propagateSharedSessionToAllGroups(attendance);
+     } else {
+       // ── Update existing attendance record ────────────────────────────────
+       const existingRecord = attendance.records.find(
