@@ -772,7 +772,11 @@ const StatusUpdateSchema = new mongoose.Schema({
   totalSessions: { type: Number, required: true }, // always 12 (weeks used for % / status)
   // "first-timer-3" = First Timer reached 3 attendances (mid-quarter)
   // "quarterly"     = the one 12-week evaluation for this member + quarter
-  trigger: { type: String, enum: ["first-timer-3", "quarterly"], default: "quarterly" },
+  trigger: {
+    type: String,
+    enum: ["first-timer-3", "quarterly"],
+    default: "quarterly",
+  },
   quarter: { type: String, required: true }, // "Q1 2025"
   // "auto"    = applied immediately (no approval needed)
   // "pending" = needs group leader approval (Consistent→Intense, Intense→Leader,
@@ -1028,7 +1032,9 @@ const excelUpload = multer({
     // so decide by file extension (case-insensitive).
     const ok = /\.(xlsx|xls|xlsm|csv)$/i.test(file.originalname || "");
     if (ok) return cb(null, true);
-    const err = new Error("Only Excel files (.xlsx / .xls) or .csv are allowed");
+    const err = new Error(
+      "Only Excel files (.xlsx / .xls) or .csv are allowed",
+    );
     err.statusCode = 400;
     cb(err);
   },
@@ -1070,7 +1076,10 @@ mongoose
     }, 45000);
     setTimeout(() => {
       syncSharedSessions()
-        .then((n) => n && console.log(`🔁 Shared sessions created on startup: ${n}`))
+        .then(
+          (n) =>
+            n && console.log(`🔁 Shared sessions created on startup: ${n}`),
+        )
         .catch(() => {});
     }, 20000);
   })
@@ -1173,7 +1182,6 @@ async function backfillAbsentForNewMember(member) {
     console.error("backfillAbsentForNewMember error:", err.message);
   }
 }
-
 
 /**
  * SHARED SESSIONS
@@ -1295,7 +1303,6 @@ async function createMissingGroupSessions({
  * Called from POST /api/attendance and from the QR scan route.
  */
 
-
 /**
  * createMissingCBSLocationSessions
  * For a given calendar day, ensure every active CBS location has a CBS
@@ -1397,7 +1404,10 @@ async function createMissingCBSLocationSessions({
     try {
       await Attendance.insertMany(docs, { ordered: false });
     } catch (err) {
-      console.error("createMissingCBSLocationSessions insertMany:", err.message);
+      console.error(
+        "createMissingCBSLocationSessions insertMany:",
+        err.message,
+      );
     }
   }
   return docs.length;
@@ -1481,8 +1491,8 @@ async function propagateSharedCBS(sourceAttendance) {
             };
           });
           if (docs.length) {
-            await Attendance.insertMany(docs, { ordered: false }).catch(
-              (e) => console.error("propagateSharedCBS insertMany:", e.message),
+            await Attendance.insertMany(docs, { ordered: false }).catch((e) =>
+              console.error("propagateSharedCBS insertMany:", e.message),
             );
           }
         }
@@ -1715,9 +1725,7 @@ async function ensurePerGroupQRSessions({
         branch: g.branch || branch || "MOR Head Quarter",
         date: storedDate,
         expiresAt:
-          new Date() > expiresAt
-            ? new Date(Date.now() + 60 * 1000)
-            : expiresAt,
+          new Date() > expiresAt ? new Date(Date.now() + 60 * 1000) : expiresAt,
         createdBy,
         createdByName,
         isActive: true,
@@ -1753,7 +1761,12 @@ async function ensurePerGroupQRSessions({
  * When a QR session is created, seed Attendance docs for every group so the
  * date appears in manual attendance dropdowns immediately.
  */
-async function ensureAttendanceDateFromQR(type, date, recordedBy, recordedByName) {
+async function ensureAttendanceDateFromQR(
+  type,
+  date,
+  recordedBy,
+  recordedByName,
+) {
   const day = _sessionDayKey(date);
   if (type === "cbs") {
     await createMissingCBSLocationSessions({
@@ -1781,7 +1794,6 @@ async function ensureAttendanceDateFromQR(type, date, recordedBy, recordedByName
     recordedByName: recordedByName || "System (QR session)",
   });
 }
-
 
 /**
  * mirrorCBSToMinistryGroups
@@ -1898,7 +1910,13 @@ async function mirrorCBSToMinistryGroups({
       date: { $gte: dayStart, $lt: dayEnd },
     }).sort({ createdAt: 1 });
     // Nothing to undo and nothing to add → don't create a group doc for absents
-    if (!att && !items.some((it) => isPresentAnywhere(it.member._id, it.record.memberName))) continue;
+    if (
+      !att &&
+      !items.some((it) =>
+        isPresentAnywhere(it.member._id, it.record.memberName),
+      )
+    )
+      continue;
     if (!att) {
       const groupMembers = await Member.find({ group: gName })
         .select("_id fullName")
@@ -1951,7 +1969,11 @@ async function mirrorCBSToMinistryGroups({
         if (!er.memberId) er.memberId = m._id;
         if (!er.memberName) er.memberName = m.fullName;
       } else {
-        if (r.status !== "present" && !isPresentAnywhere(m._id, r.memberName || m.fullName)) continue;
+        if (
+          r.status !== "present" &&
+          !isPresentAnywhere(m._id, r.memberName || m.fullName)
+        )
+          continue;
         att.records.push({
           memberId: m._id,
           memberName: r.memberName || m.fullName,
@@ -1981,7 +2003,6 @@ async function mirrorCBSToMinistryGroups({
     await att.save();
   }
 }
-
 
 /**
  * syncAttendanceToQRScans
@@ -2371,7 +2392,10 @@ function scheduleQRSessionsHeal(key, fn) {
   });
 }
 
-async function ensureGroupSharedSessions(groupName, { background = false } = {}) {
+async function ensureGroupSharedSessions(
+  groupName,
+  { background = false } = {},
+) {
   if (!groupName) return;
   const last = _groupSyncAt.get(groupName) || 0;
   // 60s throttle — writes already propagate; GET only needs occasional catch-up
@@ -2387,7 +2411,6 @@ async function ensureGroupSharedSessions(groupName, { background = false } = {})
   }
   await syncSharedSessions(groupName);
 }
-
 
 /**
  * Who should see / receive a notification (in-app + push)?
@@ -2409,7 +2432,11 @@ async function ensureGroupSharedSessions(groupName, { background = false } = {})
  *    personal messages addressed to them. Nothing else.
  */
 const ALL_ACCESS_ROLES = ["Head Shepherd", "System Admin"];
-const MEMBER_LEVEL_ROLES = ["Member", "CBS Coordinator", "Evangelism Coordinator"];
+const MEMBER_LEVEL_ROLES = [
+  "Member",
+  "CBS Coordinator",
+  "Evangelism Coordinator",
+];
 
 // ── Activity coordinators ────────────────────────────────────────────────────
 // CBS / Evangelism Coordinators are ordinary members for everything personal
@@ -3231,41 +3258,48 @@ app.post(
   },
 );
 
-app.get("/api/profile", authMiddleware, perf.cached(["User", "Member"]), async (req, res) => {
-  try {
-    // req.user is already the full user (minus password): no second user read.
-    const user = req.user;
-    const member = await Member.findOne({ phoneNumber: req.user.phoneNumber }).lean();
-    const profile = {
-      ...(member || {}),
-      fullName: user.fullName,
-      phoneNumber: user.phoneNumber,
-      role: user.role,
-      branch: user.branch || member?.branch || "MOR Head Quarter",
-      profilePhoto: member?.profilePhoto || user.profilePhoto || "",
-      dateOfBirth: member?.dateOfBirth || user.dateOfBirth,
-      gender: member?.gender || user.gender,
-      address: member?.address || user.address,
-      occupation: member?.occupation || user.occupation,
-      school: member?.school || user.school,
-      church: member?.church || user.church,
-      cbsLocation: member?.cbsLocation || user.cbsLocation,
-      group: member?.group || user.group,
-      membershipStatus: member?.membershipStatus || user.membershipStatus,
-      isSteward: member?.isSteward || user.isSteward || false,
-      stewardSince: member?.stewardSince || user.stewardSince,
-      isCBSLeader: user.isCBSLeader || false,
-      assignedCBSLocation: user.assignedCBSLocation || null,
-      isBranchShepherd: user.isBranchShepherd || false,
-      assignedTo: member?.assignedTo || null,
-      assignedToName: member?.assignedToName || null,
-      userId: user._id,
-    };
-    res.json(profile);
-  } catch (error) {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+app.get(
+  "/api/profile",
+  authMiddleware,
+  perf.cached(["User", "Member"]),
+  async (req, res) => {
+    try {
+      // req.user is already the full user (minus password): no second user read.
+      const user = req.user;
+      const member = await Member.findOne({
+        phoneNumber: req.user.phoneNumber,
+      }).lean();
+      const profile = {
+        ...(member || {}),
+        fullName: user.fullName,
+        phoneNumber: user.phoneNumber,
+        role: user.role,
+        branch: user.branch || member?.branch || "MOR Head Quarter",
+        profilePhoto: member?.profilePhoto || user.profilePhoto || "",
+        dateOfBirth: member?.dateOfBirth || user.dateOfBirth,
+        gender: member?.gender || user.gender,
+        address: member?.address || user.address,
+        occupation: member?.occupation || user.occupation,
+        school: member?.school || user.school,
+        church: member?.church || user.church,
+        cbsLocation: member?.cbsLocation || user.cbsLocation,
+        group: member?.group || user.group,
+        membershipStatus: member?.membershipStatus || user.membershipStatus,
+        isSteward: member?.isSteward || user.isSteward || false,
+        stewardSince: member?.stewardSince || user.stewardSince,
+        isCBSLeader: user.isCBSLeader || false,
+        assignedCBSLocation: user.assignedCBSLocation || null,
+        isBranchShepherd: user.isBranchShepherd || false,
+        assignedTo: member?.assignedTo || null,
+        assignedToName: member?.assignedToName || null,
+        userId: user._id,
+      };
+      res.json(profile);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  },
+);
 
 app.put("/api/profile", authMiddleware, async (req, res) => {
   try {
@@ -3281,7 +3315,9 @@ app.put("/api/profile", authMiddleware, async (req, res) => {
       cbsLocation,
       password,
     } = req.body || {};
-    const user = await User.findById(req.user._id).select("phoneNumber fullName").lean();
+    const user = await User.findById(req.user._id)
+      .select("phoneNumber fullName")
+      .lean();
     if (!user) return res.status(404).json({ error: "User not found" });
     const oldPhone = user.phoneNumber;
     const newPhone =
@@ -3291,9 +3327,14 @@ app.put("/api/profile", authMiddleware, async (req, res) => {
     const phoneChanging = !!newPhone && newPhone !== oldPhone;
     if (phoneChanging) {
       // The member record that belongs to this login (matched by the OLD phone)
-      const ownMember = await Member.findOne({ phoneNumber: oldPhone }).select("_id");
+      const ownMember = await Member.findOne({ phoneNumber: oldPhone }).select(
+        "_id",
+      );
       const taken =
-        (await User.exists({ phoneNumber: newPhone, _id: { $ne: user._id } })) ||
+        (await User.exists({
+          phoneNumber: newPhone,
+          _id: { $ne: user._id },
+        })) ||
         (await Member.exists({
           phoneNumber: newPhone,
           ...(ownMember ? { _id: { $ne: ownMember._id } } : {}),
@@ -3301,12 +3342,15 @@ app.put("/api/profile", authMiddleware, async (req, res) => {
       if (taken)
         return res
           .status(400)
-          .json({ error: "That phone number is already registered to another account" });
+          .json({
+            error: "That phone number is already registered to another account",
+          });
     }
 
     // Shared fields (User + Member). Birthday keeps day/month only.
     const shared = {};
-    if (fullName && String(fullName).trim()) shared.fullName = String(fullName).trim();
+    if (fullName && String(fullName).trim())
+      shared.fullName = String(fullName).trim();
     if (address !== undefined) shared.address = address;
     if (occupation !== undefined) shared.occupation = occupation;
     if (school !== undefined) shared.school = school;
@@ -3317,7 +3361,9 @@ app.put("/api/profile", authMiddleware, async (req, res) => {
     if (dateOfBirth) {
       const birthday = normalizeBirthday(dateOfBirth);
       if (!birthday)
-        return res.status(400).json({ error: "Please choose a valid birthday (day and month)" });
+        return res
+          .status(400)
+          .json({ error: "Please choose a valid birthday (day and month)" });
       shared.dateOfBirth = birthday;
     }
 
@@ -3325,7 +3371,9 @@ app.put("/api/profile", authMiddleware, async (req, res) => {
     if (phoneChanging) userSet.phoneNumber = newPhone;
     if (password) {
       if (String(password).length < 6)
-        return res.status(400).json({ error: "Password must be at least 6 characters" });
+        return res
+          .status(400)
+          .json({ error: "Password must be at least 6 characters" });
       userSet.password = await bcrypt.hash(String(password), 10);
     }
 
@@ -3355,8 +3403,14 @@ app.put("/api/profile", authMiddleware, async (req, res) => {
     if (error && error.code === 11000)
       return res
         .status(400)
-        .json({ error: "That phone number is already registered to another account" });
-    res.status(500).json({ error: "Could not save profile: " + (error.message || "server error") });
+        .json({
+          error: "That phone number is already registered to another account",
+        });
+    res
+      .status(500)
+      .json({
+        error: "Could not save profile: " + (error.message || "server error"),
+      });
   }
 });
 
@@ -3375,98 +3429,110 @@ app.put("/api/profile/password", authMiddleware, async (req, res) => {
 });
 
 // ========== MEMBERS ROUTES ==========
-app.get("/api/members", authMiddleware, perf.cached(["Member", "User"]), async (req, res) => {
-  try {
-    const { group, status, search, steward, cbsLocation, branch, assignedTo } =
-      req.query;
-    let query = { isInactive: { $ne: true } };
-    // cbsOnly=true allows bypassing the group filter ONLY for CBS Location Leaders,
-    // so they can see all members across groups at their assigned CBS location.
-    // Regular Group Leaders always stay scoped to their own group.
-    const cbsOnly =
-      req.query.cbsOnly === "true" && req.user.isCBSLeader === true;
-    // CBS location leaders may list members by cbsLocation without group lock
-    const cbsLocQuery =
-      req.user.isCBSLeader === true &&
-      cbsLocation &&
-      cbsLocation !== "All Locations";
-    if (
-      !cbsOnly &&
-      !cbsLocQuery &&
-      req.user.role === "Group Leader" &&
-      req.user.group
-    )
-      query.group = req.user.group;
-    if (req.user.role === "Branch Head Shepherd" && req.user.branch)
-      query.branch = req.user.branch;
-    if (group && group !== "All Groups") query.group = group;
-    if (branch && branch !== "All Branches") query.branch = branch;
-    if (status && status !== "All Statuses") {
-      const normalized = normalizeMembershipStatus(status);
-      // Match both new "Intense" and any not-yet-migrated "Intense Leader" rows
-      if (normalized === "Intense")
-        query.membershipStatus = { $in: ["Intense", "Intense Leader"] };
-      else query.membershipStatus = normalized;
-    }
-    if (steward === "true") query.isSteward = true;
-    if (cbsLocation && cbsLocation !== "All Locations")
-      query.cbsLocation = cbsLocation;
-    if (assignedTo) query.assignedTo = assignedTo;
-    if (search)
-      query.$or = [
-        { fullName: { $regex: search, $options: "i" } },
-        { phoneNumber: { $regex: search, $options: "i" } },
-      ];
-    // PERF: for large ministry lists (CBS leaders), skip heavy fields
-    // fields=stats: dashboards only need name / group / status for counting, so skip
-    // photos entirely (profile photos can be huge) and skip the User photo lookup.
-    const statsOnly =
-      req.query.fields === "stats" || req.query.fields === "report";
-    const light =
-      req.query.cbsOnly === "true" || req.query.fields === "light";
-    let membersQ = Member.find(query).sort({ createdAt: -1 });
-    if (statsOnly) {
-      // fields=report is the printed group report: same light projection plus the
-      // school and join date it needs. Still no photos.
-      membersQ = membersQ.select(
-        req.query.fields === "report"
-          ? "_id fullName group branch cbsLocation membershipStatus school createdAt"
-          : "_id fullName group branch cbsLocation membershipStatus isSteward",
-      );
-    } else if (light) {
-      membersQ = membersQ.select(
-        "_id fullName phoneNumber group branch cbsLocation membershipStatus isSteward profilePhoto",
-      );
-    }
-    const members = await membersQ.lean();
-    const phoneNumbers = members.map((m) => m.phoneNumber);
-    // Only look up photos when there are members — avoid empty $in scans
-    let userPhotoMap = {};
-    if (phoneNumbers.length && !statsOnly) {
-      const users = await User.find(
-        {
-          phoneNumber: { $in: phoneNumbers },
-          profilePhoto: { $exists: true, $ne: "" },
-        },
-        { phoneNumber: 1, profilePhoto: 1 },
-      ).lean();
-      users.forEach((u) => {
-        if (u.profilePhoto) userPhotoMap[u.phoneNumber] = u.profilePhoto;
+app.get(
+  "/api/members",
+  authMiddleware,
+  perf.cached(["Member", "User"]),
+  async (req, res) => {
+    try {
+      const {
+        group,
+        status,
+        search,
+        steward,
+        cbsLocation,
+        branch,
+        assignedTo,
+      } = req.query;
+      let query = { isInactive: { $ne: true } };
+      // cbsOnly=true allows bypassing the group filter ONLY for CBS Location Leaders,
+      // so they can see all members across groups at their assigned CBS location.
+      // Regular Group Leaders always stay scoped to their own group.
+      const cbsOnly =
+        req.query.cbsOnly === "true" && req.user.isCBSLeader === true;
+      // CBS location leaders may list members by cbsLocation without group lock
+      const cbsLocQuery =
+        req.user.isCBSLeader === true &&
+        cbsLocation &&
+        cbsLocation !== "All Locations";
+      if (
+        !cbsOnly &&
+        !cbsLocQuery &&
+        req.user.role === "Group Leader" &&
+        req.user.group
+      )
+        query.group = req.user.group;
+      if (req.user.role === "Branch Head Shepherd" && req.user.branch)
+        query.branch = req.user.branch;
+      if (group && group !== "All Groups") query.group = group;
+      if (branch && branch !== "All Branches") query.branch = branch;
+      if (status && status !== "All Statuses") {
+        const normalized = normalizeMembershipStatus(status);
+        // Match both new "Intense" and any not-yet-migrated "Intense Leader" rows
+        if (normalized === "Intense")
+          query.membershipStatus = { $in: ["Intense", "Intense Leader"] };
+        else query.membershipStatus = normalized;
+      }
+      if (steward === "true") query.isSteward = true;
+      if (cbsLocation && cbsLocation !== "All Locations")
+        query.cbsLocation = cbsLocation;
+      if (assignedTo) query.assignedTo = assignedTo;
+      if (search)
+        query.$or = [
+          { fullName: { $regex: search, $options: "i" } },
+          { phoneNumber: { $regex: search, $options: "i" } },
+        ];
+      // PERF: for large ministry lists (CBS leaders), skip heavy fields
+      // fields=stats: dashboards only need name / group / status for counting, so skip
+      // photos entirely (profile photos can be huge) and skip the User photo lookup.
+      const statsOnly =
+        req.query.fields === "stats" || req.query.fields === "report";
+      const light =
+        req.query.cbsOnly === "true" || req.query.fields === "light";
+      let membersQ = Member.find(query).sort({ createdAt: -1 });
+      if (statsOnly) {
+        // fields=report is the printed group report: same light projection plus the
+        // school and join date it needs. Still no photos.
+        membersQ = membersQ.select(
+          req.query.fields === "report"
+            ? "_id fullName group branch cbsLocation membershipStatus school createdAt"
+            : "_id fullName group branch cbsLocation membershipStatus isSteward",
+        );
+      } else if (light) {
+        membersQ = membersQ.select(
+          "_id fullName phoneNumber group branch cbsLocation membershipStatus isSteward profilePhoto",
+        );
+      }
+      const members = await membersQ.lean();
+      const phoneNumbers = members.map((m) => m.phoneNumber);
+      // Only look up photos when there are members — avoid empty $in scans
+      let userPhotoMap = {};
+      if (phoneNumbers.length && !statsOnly) {
+        const users = await User.find(
+          {
+            phoneNumber: { $in: phoneNumbers },
+            profilePhoto: { $exists: true, $ne: "" },
+          },
+          { phoneNumber: 1, profilePhoto: 1 },
+        ).lean();
+        users.forEach((u) => {
+          if (u.profilePhoto) userPhotoMap[u.phoneNumber] = u.profilePhoto;
+        });
+      }
+      const enriched = members.map((m) => {
+        if (!m.profilePhoto && userPhotoMap[m.phoneNumber])
+          m.profilePhoto = userPhotoMap[m.phoneNumber];
+        return m;
       });
+      // Never let a browser/proxy reuse an old member list: steward and status
+      // changes must show up on the very next request.
+      res.set("Cache-Control", "no-store");
+      res.json(enriched);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
     }
-    const enriched = members.map((m) => {
-      if (!m.profilePhoto && userPhotoMap[m.phoneNumber])
-        m.profilePhoto = userPhotoMap[m.phoneNumber];
-      return m;
-    });
-    // Never let a browser/proxy reuse an old member list: steward and status
-    // changes must show up on the very next request.
-    res.set("Cache-Control", "no-store");
-    res.json(enriched);
-  } catch (error) {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+  },
+);
 
 app.post("/api/members", authMiddleware, async (req, res) => {
   try {
@@ -3476,14 +3542,7 @@ app.post("/api/members", authMiddleware, async (req, res) => {
         .json({ error: "You can only add members to your own group" });
 
     // Never store password / auth fields on the Member document
-    const {
-      password,
-      confirmPassword,
-      _id,
-      id,
-      __v,
-      ...body
-    } = req.body || {};
+    const { password, confirmPassword, _id, id, __v, ...body } = req.body || {};
 
     if (typeof body.phoneNumber === "string")
       body.phoneNumber = cleanPhoneInput(body.phoneNumber);
@@ -3519,9 +3578,7 @@ app.post("/api/members", authMiddleware, async (req, res) => {
   } catch (error) {
     console.error("POST /api/members error:", error);
     if (error && error.code === 11000)
-      return res
-        .status(400)
-        .json({ error: "Phone number already registered" });
+      return res.status(400).json({ error: "Phone number already registered" });
     if (error && error.name === "ValidationError") {
       const msg = Object.values(error.errors || {})
         .map((e) => e.message)
@@ -3536,40 +3593,44 @@ app.post("/api/members", authMiddleware, async (req, res) => {
 // The form used to download the whole member list (with every profile photo)
 // just to find one person, which could take minutes on slow connections.
 // The 24-hex pattern keeps this from shadowing /api/members/inactive, /import-history, etc.
-app.get("/api/members/:id([0-9a-fA-F]{24})", authMiddleware, async (req, res) => {
-  try {
-    const member = await Member.findById(req.params.id).lean();
-    if (!member) return res.status(404).json({ error: "Member not found" });
-    if (
-      req.user.role === "Group Leader" &&
-      req.user.isCBSLeader !== true &&
-      member.group !== req.user.group
-    )
-      return res
-        .status(403)
-        .json({ error: "You can only view members in your own group" });
-    if (
-      req.user.role === "Branch Head Shepherd" &&
-      req.user.branch &&
-      (member.branch || "MOR Head Quarter") !== req.user.branch
-    )
-      return res
-        .status(403)
-        .json({ error: "You can only view members in your own branch" });
-    if (!member.profilePhoto && member.phoneNumber) {
-      const u = await User.findOne(
-        { phoneNumber: member.phoneNumber },
-        { profilePhoto: 1 },
-      ).lean();
-      if (u && u.profilePhoto) member.profilePhoto = u.profilePhoto;
+app.get(
+  "/api/members/:id([0-9a-fA-F]{24})",
+  authMiddleware,
+  async (req, res) => {
+    try {
+      const member = await Member.findById(req.params.id).lean();
+      if (!member) return res.status(404).json({ error: "Member not found" });
+      if (
+        req.user.role === "Group Leader" &&
+        req.user.isCBSLeader !== true &&
+        member.group !== req.user.group
+      )
+        return res
+          .status(403)
+          .json({ error: "You can only view members in your own group" });
+      if (
+        req.user.role === "Branch Head Shepherd" &&
+        req.user.branch &&
+        (member.branch || "MOR Head Quarter") !== req.user.branch
+      )
+        return res
+          .status(403)
+          .json({ error: "You can only view members in your own branch" });
+      if (!member.profilePhoto && member.phoneNumber) {
+        const u = await User.findOne(
+          { phoneNumber: member.phoneNumber },
+          { profilePhoto: 1 },
+        ).lean();
+        if (u && u.profilePhoto) member.profilePhoto = u.profilePhoto;
+      }
+      res.set("Cache-Control", "no-store");
+      res.json(member);
+    } catch (error) {
+      console.error("GET /api/members/:id error:", error);
+      res.status(500).json({ error: "Server error" });
     }
-    res.set("Cache-Control", "no-store");
-    res.json(member);
-  } catch (error) {
-    console.error("GET /api/members/:id error:", error);
-    res.status(500).json({ error: "Server error" });
-  }
-});
+  },
+);
 
 app.put("/api/members/:id", authMiddleware, async (req, res) => {
   try {
@@ -3793,8 +3854,7 @@ async function importMembersHandler(req, res) {
     if (!req.file)
       return res.status(400).json({ error: "No Excel file uploaded" });
 
-    const dryRun =
-      String(req.query.dryRun || req.body.dryRun || "") === "true";
+    const dryRun = String(req.query.dryRun || req.body.dryRun || "") === "true";
     const allowDuplicateNames =
       String(req.body.allowDuplicateNames || "") === "true";
 
@@ -3876,17 +3936,17 @@ async function importMembersHandler(req, res) {
       // A log is kept ONLY when rows were skipped, so the leader can still see
       // which rows failed and why. The Head Shepherd reset clears those too.
       if (skippedDetails.length > 0 || result.added === 0)
-      await BulkImport.create({
-        uploadedBy: req.user._id,
-        uploadedByName: req.user.fullName,
-        group: leaderGroup || (plan[0] && plan[0].group) || "N/A",
-        branch: leaderBranch,
-        fileName: req.file.originalname,
-        totalRows: plan.length,
-        successCount: result.added,
-        skippedCount: skippedDetails.length,
-        skippedDetails,
-      });
+        await BulkImport.create({
+          uploadedBy: req.user._id,
+          uploadedByName: req.user.fullName,
+          group: leaderGroup || (plan[0] && plan[0].group) || "N/A",
+          branch: leaderBranch,
+          fileName: req.file.originalname,
+          totalRows: plan.length,
+          successCount: result.added,
+          skippedCount: skippedDetails.length,
+          skippedDetails,
+        });
       await logActivity(
         `bulk-imported ${result.added} members from Excel (${req.file.originalname})`,
         req.user,
@@ -3954,7 +4014,8 @@ app.get(
     res.set({
       "Content-Type":
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": 'attachment; filename="members-import-template.xlsx"',
+      "Content-Disposition":
+        'attachment; filename="members-import-template.xlsx"',
     });
     res.send(memberImport.buildTemplateBuffer());
   },
@@ -3977,11 +4038,7 @@ app.get("/api/members/import-history", authMiddleware, async (req, res) => {
 app.delete(
   "/api/members/:id",
   authMiddleware,
-  roleMiddleware(
-    "Head Shepherd",
-    "Branch Head Shepherd",
-    "System Admin",
-  ),
+  roleMiddleware("Head Shepherd", "Branch Head Shepherd", "System Admin"),
   async (req, res) => {
     try {
       const member = await Member.findById(req.params.id);
@@ -4034,7 +4091,10 @@ app.post(
       if (member.group !== req.user.group)
         return res
           .status(403)
-          .json({ error: "You can only request deletion for members in your own group" });
+          .json({
+            error:
+              "You can only request deletion for members in your own group",
+          });
       if (member.isInactive)
         return res
           .status(400)
@@ -4046,7 +4106,9 @@ app.post(
       if (existing)
         return res
           .status(400)
-          .json({ error: "A delete request for this member is already pending" });
+          .json({
+            error: "A delete request for this member is already pending",
+          });
 
       const dr = await DeleteRequest.create({
         member: member._id,
@@ -4084,7 +4146,9 @@ app.post(
         `requested deletion of member ${member.fullName} from ${member.group}`,
         req.user,
       );
-      res.status(201).json({ message: "Delete request submitted", request: dr });
+      res
+        .status(201)
+        .json({ message: "Delete request submitted", request: dr });
     } catch (error) {
       res.status(500).json({ error: error.message || "Server error" });
     }
@@ -4094,11 +4158,7 @@ app.post(
 app.get(
   "/api/delete-requests",
   authMiddleware,
-  roleMiddleware(
-    "Head Shepherd",
-    "Branch Head Shepherd",
-    "System Admin",
-  ),
+  roleMiddleware("Head Shepherd", "Branch Head Shepherd", "System Admin"),
   async (req, res) => {
     try {
       const query = { status: "pending" };
@@ -4117,11 +4177,7 @@ app.get(
 app.post(
   "/api/delete-requests/:id/approve",
   authMiddleware,
-  roleMiddleware(
-    "Head Shepherd",
-    "Branch Head Shepherd",
-    "System Admin",
-  ),
+  roleMiddleware("Head Shepherd", "Branch Head Shepherd", "System Admin"),
   async (req, res) => {
     try {
       const dr = await DeleteRequest.findById(req.params.id);
@@ -4138,8 +4194,7 @@ app.post(
           .json({ error: "You can only approve requests in your branch" });
 
       const member = await Member.findById(dr.member);
-      if (!member)
-        return res.status(404).json({ error: "Member not found" });
+      if (!member) return res.status(404).json({ error: "Member not found" });
 
       const previousGroup = member.group || dr.group;
       member.isInactive = true;
@@ -4203,11 +4258,7 @@ app.post(
 app.post(
   "/api/delete-requests/:id/cancel",
   authMiddleware,
-  roleMiddleware(
-    "Head Shepherd",
-    "Branch Head Shepherd",
-    "System Admin",
-  ),
+  roleMiddleware("Head Shepherd", "Branch Head Shepherd", "System Admin"),
   async (req, res) => {
     try {
       const dr = await DeleteRequest.findById(req.params.id);
@@ -4275,9 +4326,7 @@ app.get(
         if (branch && branch !== "All Branches") query.branch = branch;
         if (group && group !== "All Groups") query.previousGroup = group;
       }
-      const members = await Member.find(query)
-        .sort({ inactiveAt: -1 })
-        .lean();
+      const members = await Member.find(query).sort({ inactiveAt: -1 }).lean();
       res.json({ count: members.length, members });
     } catch (error) {
       res.status(500).json({ error: error.message || "Server error" });
@@ -4298,9 +4347,7 @@ app.post(
     try {
       const member = await Member.findById(req.params.id);
       if (!member || !member.isInactive)
-        return res
-          .status(404)
-          .json({ error: "Inactive member not found" });
+        return res.status(404).json({ error: "Inactive member not found" });
 
       const restoreGroup = member.previousGroup;
       if (!restoreGroup)
@@ -4391,7 +4438,10 @@ app.post(
         return res.json({ message: "Synced photos for 0 members", synced: 0 });
       // 2) only the users (with photos) matching those members
       const users = await User.find(
-        { phoneNumber: { $in: phones }, profilePhoto: { $exists: true, $ne: "" } },
+        {
+          phoneNumber: { $in: phones },
+          profilePhoto: { $exists: true, $ne: "" },
+        },
         { phoneNumber: 1, profilePhoto: 1 },
       ).lean();
       if (!users.length)
@@ -4457,105 +4507,127 @@ app.post(
 // ========== ATTENDANCE ROUTES ==========
 
 // GET /api/attendance-years — returns distinct years that have attendance records
-app.get("/api/attendance-years", authMiddleware, perf.cached(["Attendance"]), async (req, res) => {
-  try {
-    // Use aggregation to extract years without loading full documents
-    const result = await Attendance.aggregate([
-      { $project: { year: { $year: "$date" } } },
-      { $group: { _id: "$year" } },
-      { $sort: { _id: -1 } },
-    ]);
-    const years = result.map((r) => r._id);
-    res.json(years);
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
+app.get(
+  "/api/attendance-years",
+  authMiddleware,
+  perf.cached(["Attendance"]),
+  async (req, res) => {
+    try {
+      // Use aggregation to extract years without loading full documents
+      const result = await Attendance.aggregate([
+        { $project: { year: { $year: "$date" } } },
+        { $group: { _id: "$year" } },
+        { $sort: { _id: -1 } },
+      ]);
+      const years = result.map((r) => r._id);
+      res.json(years);
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  },
+);
 
 // GET /api/attendance-dates — distinct session dates (YYYY-MM-DD) for a type.
 // Shared across ALL groups and branches so every group sees the same session dates
 // in their date dropdown once any group has started marking attendance for that day.
-app.get("/api/attendance-dates", authMiddleware, perf.cached(["Attendance", "QRSession"]), async (req, res) => {
-  try {
-    const { type, year } = req.query;
-    const match = {};
-    if (type) match.type = type;
-    const y = year ? parseInt(year, 10) : null;
-    if (y && !isNaN(y) && y > 2000 && y < 2100) {
-      match.date = {
-        $gte: new Date(Date.UTC(y, 0, 1)),
-        $lt: new Date(Date.UTC(y + 1, 0, 1)),
-      };
-    } else if (!year || String(year).toLowerCase() !== "all") {
-      // Default to current year (same as /api/attendance)
-      const cy = new Date().getFullYear();
-      match.date = {
-        $gte: new Date(Date.UTC(cy, 0, 1)),
-        $lt: new Date(Date.UTC(cy + 1, 0, 1)),
-      };
+app.get(
+  "/api/attendance-dates",
+  authMiddleware,
+  perf.cached(["Attendance", "QRSession"]),
+  async (req, res) => {
+    try {
+      const { type, year } = req.query;
+      const match = {};
+      if (type) match.type = type;
+      const y = year ? parseInt(year, 10) : null;
+      if (y && !isNaN(y) && y > 2000 && y < 2100) {
+        match.date = {
+          $gte: new Date(Date.UTC(y, 0, 1)),
+          $lt: new Date(Date.UTC(y + 1, 0, 1)),
+        };
+      } else if (!year || String(year).toLowerCase() !== "all") {
+        // Default to current year (same as /api/attendance)
+        const cy = new Date().getFullYear();
+        match.date = {
+          $gte: new Date(Date.UTC(cy, 0, 1)),
+          $lt: new Date(Date.UTC(cy + 1, 0, 1)),
+        };
+      }
+      const result = await Attendance.aggregate([
+        { $match: match },
+        {
+          $group: {
+            _id: {
+              $dateToString: {
+                format: "%Y-%m-%d",
+                date: "$date",
+                timezone: "UTC",
+              },
+            },
+          },
+        },
+        { $sort: { _id: -1 } },
+      ]);
+      // Also include dates from QR sessions so a manually generated QR date
+      // appears in the manual attendance dropdown even before any scan.
+      const qrMatch = {};
+      if (type) qrMatch.type = type;
+      if (match.date) qrMatch.date = match.date;
+      const qrDates = await QRSession.aggregate([
+        { $match: qrMatch },
+        {
+          $group: {
+            _id: {
+              $dateToString: {
+                format: "%Y-%m-%d",
+                date: "$date",
+                timezone: "UTC",
+              },
+            },
+          },
+        },
+      ]);
+      const dateSet = new Set(result.map((r) => r._id));
+      qrDates.forEach((r) => dateSet.add(r._id));
+      const dates = Array.from(dateSet).sort().reverse();
+      res.set("Cache-Control", "private, max-age=15");
+      res.json(dates);
+    } catch (e) {
+      res.status(500).json({ error: e.message || "Server error" });
     }
-    const result = await Attendance.aggregate([
-      { $match: match },
-      {
-        $group: {
-          _id: {
-            $dateToString: { format: "%Y-%m-%d", date: "$date", timezone: "UTC" },
-          },
-        },
-      },
-      { $sort: { _id: -1 } },
-    ]);
-    // Also include dates from QR sessions so a manually generated QR date
-    // appears in the manual attendance dropdown even before any scan.
-    const qrMatch = {};
-    if (type) qrMatch.type = type;
-    if (match.date) qrMatch.date = match.date;
-    const qrDates = await QRSession.aggregate([
-      { $match: qrMatch },
-      {
-        $group: {
-          _id: {
-            $dateToString: { format: "%Y-%m-%d", date: "$date", timezone: "UTC" },
-          },
-        },
-      },
-    ]);
-    const dateSet = new Set(result.map((r) => r._id));
-    qrDates.forEach((r) => dateSet.add(r._id));
-    const dates = Array.from(dateSet).sort().reverse();
-    res.set("Cache-Control", "private, max-age=15");
-    res.json(dates);
-  } catch (e) {
-    res.status(500).json({ error: e.message || "Server error" });
-  }
-});
+  },
+);
 
 // POST /api/attendance/sync-shared-sessions
 // One-time / maintenance: for every existing fellowship/evangelism session that
 // was started by a specific group, ensure every other group has a matching
 // session document (members marked absent). Safe to run multiple times.
-app.post("/api/attendance/sync-shared-sessions", authMiddleware, async (req, res) => {
-  try {
-    const role = req.user.role;
-    if (
-      role !== "Head Shepherd" &&
-      role !== "System Admin" &&
-      role !== "Branch Head Shepherd"
-    ) {
-      return res.status(403).json({ error: "Forbidden" });
+app.post(
+  "/api/attendance/sync-shared-sessions",
+  authMiddleware,
+  async (req, res) => {
+    try {
+      const role = req.user.role;
+      if (
+        role !== "Head Shepherd" &&
+        role !== "System Admin" &&
+        role !== "Branch Head Shepherd"
+      ) {
+        return res.status(403).json({ error: "Forbidden" });
+      }
+
+      const created = await syncSharedSessions();
+
+      res.json({
+        message: "Shared sessions synced across groups",
+        sessionsCreated: created,
+      });
+    } catch (e) {
+      console.error("sync-shared-sessions error:", e);
+      res.status(500).json({ error: e.message || "Server error" });
     }
-
-    const created = await syncSharedSessions();
-
-    res.json({
-      message: "Shared sessions synced across groups",
-      sessionsCreated: created,
-    });
-  } catch (e) {
-    console.error("sync-shared-sessions error:", e);
-    res.status(500).json({ error: e.message || "Server error" });
-  }
-});
+  },
+);
 
 // POST /api/attendance/reset — PERMANENTLY erase ONE category of attendance.
 // Head Shepherd only. IRREVERSIBLE: there is no archive and no undo.
@@ -4584,7 +4656,11 @@ app.post("/api/attendance/reset", authMiddleware, async (req, res) => {
       });
     }
     const expected = `RESET ${category.toUpperCase()}`;
-    if (String(req.body?.confirmation || "").trim().toUpperCase() !== expected) {
+    if (
+      String(req.body?.confirmation || "")
+        .trim()
+        .toUpperCase() !== expected
+    ) {
       return res
         .status(400)
         .json({ error: `Confirmation text must be exactly "${expected}"` });
@@ -4649,338 +4725,338 @@ app.get(
       : ["Attendance", "Member"],
   ),
   async (req, res) => {
-  try {
-    const { type, group, cbsLocation, date, branch } = req.query;
-    let query = {};
-    let memberForDedupe = null;
-    const coordReport = isCoordinatorReportRequest(req);
-    if (type) query.type = type;
-    // Coordinators are locked to their own activity type — always.
-    if (coordReport) query.type = COORDINATOR_TYPE[req.user.role];
-    const groupFilter =
-      group && group !== "" && group !== "null" ? group : null;
-    if (groupFilter) query.group = groupFilter;
-    if (cbsLocation) query.cbsLocation = cbsLocation;
-    // For Branch Head Shepherd: ignore any explicit branch/group query params and
-    // always build the query from their authenticated branch + the group filter.
-    // This ensures null-group ("All Groups") sessions are always included.
-    if (req.user.role === "Branch Head Shepherd" && req.user.branch) {
-      // Always scope to this shepherd's branch — ignore any branch param from frontend
-      const myBranch = req.user.branch;
+    try {
+      const { type, group, cbsLocation, date, branch } = req.query;
+      let query = {};
+      let memberForDedupe = null;
+      const coordReport = isCoordinatorReportRequest(req);
+      if (type) query.type = type;
+      // Coordinators are locked to their own activity type — always.
+      if (coordReport) query.type = COORDINATOR_TYPE[req.user.role];
+      const groupFilter =
+        group && group !== "" && group !== "null" ? group : null;
+      if (groupFilter) query.group = groupFilter;
+      if (cbsLocation) query.cbsLocation = cbsLocation;
+      // For Branch Head Shepherd: ignore any explicit branch/group query params and
+      // always build the query from their authenticated branch + the group filter.
+      // This ensures null-group ("All Groups") sessions are always included.
+      if (req.user.role === "Branch Head Shepherd" && req.user.branch) {
+        // Always scope to this shepherd's branch — ignore any branch param from frontend
+        const myBranch = req.user.branch;
 
-      // Find all groups in this branch for QR-created records
-      const branchGroupDocs = await Member.distinct("group", {
-        branch: myBranch,
-      }).catch(() => []);
+        // Find all groups in this branch for QR-created records
+        const branchGroupDocs = await Member.distinct("group", {
+          branch: myBranch,
+        }).catch(() => []);
 
-      // Always clear any top-level branch/group that may have been set above,
-      // since $or will fully control the branch/group matching.
-      delete query.branch;
-      delete query.group;
+        // Always clear any top-level branch/group that may have been set above,
+        // since $or will fully control the branch/group matching.
+        delete query.branch;
+        delete query.group;
 
-      if (groupFilter) {
-        // Specific group selected: return sessions saved for that group OR
-        // sessions saved for the whole branch (group: null) — both contain
-        // this group's members when marked under "All Groups".
-        query.$or = [
-          { group: groupFilter, branch: myBranch },
-          { group: null, branch: myBranch },
-          { group: null, branch: null },
-        ];
-      } else {
-        // All Groups: return every session for this branch including
-        // Head Shepherd cross-branch (branch: null) records.
-        query.$or = [
-          { branch: myBranch },
-          { group: { $in: branchGroupDocs.filter(Boolean) } },
-          { branch: null },
-        ];
+        if (groupFilter) {
+          // Specific group selected: return sessions saved for that group OR
+          // sessions saved for the whole branch (group: null) — both contain
+          // this group's members when marked under "All Groups".
+          query.$or = [
+            { group: groupFilter, branch: myBranch },
+            { group: null, branch: myBranch },
+            { group: null, branch: null },
+          ];
+        } else {
+          // All Groups: return every session for this branch including
+          // Head Shepherd cross-branch (branch: null) records.
+          query.$or = [
+            { branch: myBranch },
+            { group: { $in: branchGroupDocs.filter(Boolean) } },
+            { branch: null },
+          ];
+        }
+      } else if (
+        (req.user.role === "Head Shepherd" ||
+          req.user.role === "System Admin" ||
+          coordReport) &&
+        branch
+      ) {
+        // Head Shepherd / Coordinators querying a specific branch: return sessions
+        // for that branch including null-group (All Groups) sessions.
+        delete query.group;
+        delete query.branch;
+        if (groupFilter) {
+          query.$or = [
+            { group: groupFilter, branch: branch },
+            { group: null, branch: branch },
+            { group: null, branch: null },
+          ];
+        } else {
+          query.$or = [{ branch: branch }, { branch: null }];
+        }
+      } else if (branch) {
+        query.branch = branch;
       }
-    } else if (
-      (
-        req.user.role === "Head Shepherd" ||
-        req.user.role === "System Admin" ||
-        coordReport
-      ) &&
-      branch
-    ) {
-      // Head Shepherd / Coordinators querying a specific branch: return sessions
-      // for that branch including null-group (All Groups) sessions.
-      delete query.group;
-      delete query.branch;
-      if (groupFilter) {
-        query.$or = [
-          { group: groupFilter, branch: branch },
-          { group: null, branch: branch },
-          { group: null, branch: null },
-        ];
-      } else {
-        query.$or = [{ branch: branch }, { branch: null }];
-      }
-    } else if (branch) {
-      query.branch = branch;
-    }
 
-    if (date) {
-      const start = new Date(date);
-      start.setHours(0, 0, 0, 0);
-      const end = new Date(start);
-      end.setDate(end.getDate() + 1);
-      query.date = { $gte: start, $lt: end };
-    } else if (req.query.from || req.query.to) {
-      // Optional explicit range: ?from=YYYY-MM-DD&to=YYYY-MM-DD
-      const range = {};
-      if (req.query.from) {
-        const from = new Date(req.query.from);
-        from.setHours(0, 0, 0, 0);
-        range.$gte = from;
-      }
-      if (req.query.to) {
-        const to = new Date(req.query.to);
-        to.setHours(23, 59, 59, 999);
-        range.$lte = to;
-      }
-      if (Object.keys(range).length) query.date = range;
-    } else if (
-      req.query.year &&
-      String(req.query.year).toLowerCase() !== "all"
-    ) {
-      // ?year=2026 — load one year only (fast path for dashboards)
-      const y = parseInt(req.query.year, 10);
-      if (!isNaN(y) && y > 2000 && y < 2100) {
+      if (date) {
+        const start = new Date(date);
+        start.setHours(0, 0, 0, 0);
+        const end = new Date(start);
+        end.setDate(end.getDate() + 1);
+        query.date = { $gte: start, $lt: end };
+      } else if (req.query.from || req.query.to) {
+        // Optional explicit range: ?from=YYYY-MM-DD&to=YYYY-MM-DD
+        const range = {};
+        if (req.query.from) {
+          const from = new Date(req.query.from);
+          from.setHours(0, 0, 0, 0);
+          range.$gte = from;
+        }
+        if (req.query.to) {
+          const to = new Date(req.query.to);
+          to.setHours(23, 59, 59, 999);
+          range.$lte = to;
+        }
+        if (Object.keys(range).length) query.date = range;
+      } else if (
+        req.query.year &&
+        String(req.query.year).toLowerCase() !== "all"
+      ) {
+        // ?year=2026 — load one year only (fast path for dashboards)
+        const y = parseInt(req.query.year, 10);
+        if (!isNaN(y) && y > 2000 && y < 2100) {
+          query.date = {
+            $gte: new Date(Date.UTC(y, 0, 1)),
+            $lt: new Date(Date.UTC(y + 1, 0, 1)),
+          };
+        }
+      } else if (
+        !req.query.year ||
+        String(req.query.year).toLowerCase() !== "all"
+      ) {
+        // PERFORMANCE: default to current calendar year so we never ship the
+        // entire attendance history (with nested member records) on every load.
+        const y = new Date().getFullYear();
         query.date = {
           $gte: new Date(Date.UTC(y, 0, 1)),
           $lt: new Date(Date.UTC(y + 1, 0, 1)),
         };
       }
-    } else if (
-      !req.query.year ||
-      String(req.query.year).toLowerCase() !== "all"
-    ) {
-      // PERFORMANCE: default to current calendar year so we never ship the
-      // entire attendance history (with nested member records) on every load.
-      const y = new Date().getFullYear();
-      query.date = {
-        $gte: new Date(Date.UTC(y, 0, 1)),
-        $lt: new Date(Date.UTC(y + 1, 0, 1)),
-      };
-    }
-    if (MEMBER_LEVEL_ROLES.includes(req.user.role) && !coordReport) {
-      // Member who is also a CBS location leader viewing CBS: location register
-      if (
-        (type === "cbs" || query.type === "cbs") &&
-        req.user.isCBSLeader &&
-        req.user.assignedCBSLocation
-      ) {
-        query.type = "cbs";
-        query.group = null;
-        query.cbsLocation = req.user.assignedCBSLocation;
-        delete query.$or;
-      } else {
-        const member = await Member.findOne({
-          phoneNumber: req.user.phoneNumber,
-        })
-          .select("_id fullName group")
-          .lean();
-        if (member) {
-          await ensureGroupSharedSessions(member.group, { background: true });
-          query.$or = [
-            { "records.memberId": member._id },
-            { "records.memberName": member.fullName },
-          ];
-          if (member.group) {
-            query.$or.push({
-              group: member.group,
-              type: { $in: SHARED_SESSION_TYPES },
-            });
-          }
-          memberForDedupe = member;
-        }
-      }
-    } else if (req.user.role === "Group Leader" && req.user.group) {
-      // Pull any shared session this group is still missing before reading.
-      await ensureGroupSharedSessions(req.user.group, { background: true });
-
-      const requestedType = type || query.type || null;
-      // isCBSOnlyLeader (global helper): Member-level user who is also CBS leader
-      // Dual = Group Leader role + isCBSLeader (sees both location + group CBS)
-      const dualGLCBS =
-        req.user.isCBSLeader === true &&
-        !!req.user.assignedCBSLocation &&
-        req.user.role === "Group Leader" &&
-        !!req.user.group;
-
-      if (requestedType === "cbs") {
-        // ── CBS for Group Leaders ──────────────────────────────────────────
-        // Dual Group Leader + CBS location leader: return BOTH
-        //   - location register (group:null, their assignedCBSLocation)
-        //   - ministry-group CBS rows (group = their group)
-        // Pure CBS-only (member role): only location register
-        // Pure group leader (not CBS): only group-scoped CBS
-        if (dualGLCBS) {
-          query.type = "cbs";
-          delete query.group;
-          delete query.cbsLocation;
-          delete query.$or;
-          query.$or = [
-            { group: null, cbsLocation: req.user.assignedCBSLocation },
-            { group: req.user.group },
-          ];
-        } else if (
-          isCBSOnlyLeader(req.user) ||
-          (req.user.isCBSLeader && req.user.assignedCBSLocation)
+      if (MEMBER_LEVEL_ROLES.includes(req.user.role) && !coordReport) {
+        // Member who is also a CBS location leader viewing CBS: location register
+        if (
+          (type === "cbs" || query.type === "cbs") &&
+          req.user.isCBSLeader &&
+          req.user.assignedCBSLocation
         ) {
           query.type = "cbs";
           query.group = null;
           query.cbsLocation = req.user.assignedCBSLocation;
           delete query.$or;
         } else {
-          // Pure group leader: group-scoped CBS only
-          query.type = "cbs";
-          query.group = req.user.group;
-          delete query.$or;
-          delete query.cbsLocation;
+          const member = await Member.findOne({
+            phoneNumber: req.user.phoneNumber,
+          })
+            .select("_id fullName group")
+            .lean();
+          if (member) {
+            await ensureGroupSharedSessions(member.group, { background: true });
+            query.$or = [
+              { "records.memberId": member._id },
+              { "records.memberName": member.fullName },
+            ];
+            if (member.group) {
+              query.$or.push({
+                group: member.group,
+                type: { $in: SHARED_SESSION_TYPES },
+              });
+            }
+            memberForDedupe = member;
+          }
         }
-        // PERF: do not seed shared CBS sessions on every GET — that scanned
-        // ~40 days × every location/group and made the API multi-second.
-        // Shared dates are created on write (POST/PUT attendance / QR scan).
-      } else {
-        // Fellowship / evangelism / other: group + null-group branch sessions
-        const glBranchFilter = req.user.branch
-          ? { branch: req.user.branch }
-          : {};
-        delete query.group;
-        query.$or = [
-          { group: req.user.group },
-          { group: null, ...glBranchFilter },
-          { group: null, branch: null },
-        ];
+      } else if (req.user.role === "Group Leader" && req.user.group) {
+        // Pull any shared session this group is still missing before reading.
+        await ensureGroupSharedSessions(req.user.group, { background: true });
+
+        const requestedType = type || query.type || null;
+        // isCBSOnlyLeader (global helper): Member-level user who is also CBS leader
+        // Dual = Group Leader role + isCBSLeader (sees both location + group CBS)
+        const dualGLCBS =
+          req.user.isCBSLeader === true &&
+          !!req.user.assignedCBSLocation &&
+          req.user.role === "Group Leader" &&
+          !!req.user.group;
+
+        if (requestedType === "cbs") {
+          // ── CBS for Group Leaders ──────────────────────────────────────────
+          // Dual Group Leader + CBS location leader: return BOTH
+          //   - location register (group:null, their assignedCBSLocation)
+          //   - ministry-group CBS rows (group = their group)
+          // Pure CBS-only (member role): only location register
+          // Pure group leader (not CBS): only group-scoped CBS
+          if (dualGLCBS) {
+            query.type = "cbs";
+            delete query.group;
+            delete query.cbsLocation;
+            delete query.$or;
+            query.$or = [
+              { group: null, cbsLocation: req.user.assignedCBSLocation },
+              { group: req.user.group },
+            ];
+          } else if (
+            isCBSOnlyLeader(req.user) ||
+            (req.user.isCBSLeader && req.user.assignedCBSLocation)
+          ) {
+            query.type = "cbs";
+            query.group = null;
+            query.cbsLocation = req.user.assignedCBSLocation;
+            delete query.$or;
+          } else {
+            // Pure group leader: group-scoped CBS only
+            query.type = "cbs";
+            query.group = req.user.group;
+            delete query.$or;
+            delete query.cbsLocation;
+          }
+          // PERF: do not seed shared CBS sessions on every GET — that scanned
+          // ~40 days × every location/group and made the API multi-second.
+          // Shared dates are created on write (POST/PUT attendance / QR scan).
+        } else {
+          // Fellowship / evangelism / other: group + null-group branch sessions
+          const glBranchFilter = req.user.branch
+            ? { branch: req.user.branch }
+            : {};
+          delete query.group;
+          query.$or = [
+            { group: req.user.group },
+            { group: null, ...glBranchFilter },
+            { group: null, branch: null },
+          ];
+        }
       }
-    }
 
-    // Cap payload size. Nested records arrays are large; 800 sessions is plenty
-    // for dashboards / registers within a year.
-    const limit = Math.min(
-      Math.max(parseInt(req.query.limit || "800", 10) || 800, 1),
-      2000,
-    );
-
-    let q = Attendance.find(query).sort({ date: -1 }).limit(limit).lean();
-    // Optional lightweight mode for cards/charts that only need session stats
-    if (req.query.summary === "1" || req.query.summary === "true") {
-      q = q.select(
-        "type branch group cbsLocation date stats topic recordedByName createdAt",
+      // Cap payload size. Nested records arrays are large; 800 sessions is plenty
+      // for dashboards / registers within a year.
+      const limit = Math.min(
+        Math.max(parseInt(req.query.limit || "800", 10) || 800, 1),
+        2000,
       );
-    }
 
-    let records = await q;
-    // Short private cache helps dropdowns / revisits without stale critical data
-    // Registers change on every save — never let the browser serve a stale copy
-    // (this made the CBS location card look empty right after marking).
-    res.set("Cache-Control", "private, no-cache");
+      let q = Attendance.find(query).sort({ date: -1 }).limit(limit).lean();
+      // Optional lightweight mode for cards/charts that only need session stats
+      if (req.query.summary === "1" || req.query.summary === "true") {
+        q = q.select(
+          "type branch group cbsLocation date stats topic recordedByName createdAt",
+        );
+      }
 
-    // PERF/CORRECTNESS: do not recompute+rewrite CBS location docs on GET.
-    // Stored records/stats from POST/PUT are the source of truth for the register.
+      let records = await q;
+      // Short private cache helps dropdowns / revisits without stale critical data
+      // Registers change on every save — never let the browser serve a stale copy
+      // (this made the CBS location card look empty right after marking).
+      res.set("Cache-Control", "private, no-cache");
 
+      // PERF/CORRECTNESS: do not recompute+rewrite CBS location docs on GET.
+      // Stored records/stats from POST/PUT are the source of truth for the register.
 
-    // Safety net: Group Leader (not CBS location leader) viewing CBS must only
-    // ever see their own group's members — strip any leaked location registers.
-    if (
-      req.user.role === "Group Leader" &&
-      req.user.group &&
-      (type === "cbs" || query.type === "cbs") &&
-      !(req.user.isCBSLeader && req.user.assignedCBSLocation)
-    ) {
-      const _groupMembers = await Member.find({ group: req.user.group })
-        .select("_id fullName")
-        .lean();
-      const groupMemberIds = new Set(_groupMembers.map((m) => m._id.toString()));
-      const groupNames = new Set(_groupMembers.map((m) => m.fullName));
-      records = records
-        .filter((rec) => rec.group === req.user.group)
-        .map((rec) => {
-          const filtered = (rec.records || []).filter(
+      // Safety net: Group Leader (not CBS location leader) viewing CBS must only
+      // ever see their own group's members — strip any leaked location registers.
+      if (
+        req.user.role === "Group Leader" &&
+        req.user.group &&
+        (type === "cbs" || query.type === "cbs") &&
+        !(req.user.isCBSLeader && req.user.assignedCBSLocation)
+      ) {
+        const _groupMembers = await Member.find({ group: req.user.group })
+          .select("_id fullName")
+          .lean();
+        const groupMemberIds = new Set(
+          _groupMembers.map((m) => m._id.toString()),
+        );
+        const groupNames = new Set(_groupMembers.map((m) => m.fullName));
+        records = records
+          .filter((rec) => rec.group === req.user.group)
+          .map((rec) => {
+            const filtered = (rec.records || []).filter(
+              (r) =>
+                (r.memberId && groupMemberIds.has(r.memberId.toString())) ||
+                groupNames.has(r.memberName),
+            );
+            const present = filtered.filter(
+              (r) => r.status === "present",
+            ).length;
+            return {
+              ...rec,
+              records: filtered,
+              stats: {
+                total: filtered.length,
+                present,
+                absent: filtered.length - present,
+                percentage:
+                  filtered.length > 0
+                    ? Math.round((present / filtered.length) * 100)
+                    : 0,
+              },
+              // Show as group scope in history, not a foreign location dump
+              cbsLocation: rec.cbsLocation || null,
+              displayScope: req.user.group,
+            };
+          });
+      }
+
+      // A member must see ONE session per (type, day[, CBS location]) — never two
+      // (e.g. after a group transfer, or when a Head Shepherd "All Groups" record
+      // and a group record exist for the same day). Keep the record where they
+      // were present, else the one for their current group, else the first.
+      if (memberForDedupe && Array.isArray(records) && !req.query.summary) {
+        const myId = String(memberForDedupe._id);
+        // A shared session the member has no row in yet counts as "absent" for
+        // them, so the session count they see matches everyone else's.
+        records = records.map((rec) => {
+          const has = (rec.records || []).some(
             (r) =>
-              (r.memberId && groupMemberIds.has(r.memberId.toString())) ||
-              groupNames.has(r.memberName),
+              (r.memberId && String(r.memberId) === myId) ||
+              r.memberName === memberForDedupe.fullName,
           );
-          const present = filtered.filter((r) => r.status === "present").length;
+          if (has) return rec;
           return {
             ...rec,
-            records: filtered,
-            stats: {
-              total: filtered.length,
-              present,
-              absent: filtered.length - present,
-              percentage:
-                filtered.length > 0
-                  ? Math.round((present / filtered.length) * 100)
-                  : 0,
-            },
-            // Show as group scope in history, not a foreign location dump
-            cbsLocation: rec.cbsLocation || null,
-            displayScope: req.user.group,
+            records: [
+              ...(rec.records || []),
+              {
+                memberId: memberForDedupe._id,
+                memberName: memberForDedupe.fullName,
+                status: "absent",
+                checkInTime: null,
+                scanMethod: "manual",
+              },
+            ],
           };
         });
-    }
-
-    // A member must see ONE session per (type, day[, CBS location]) — never two
-    // (e.g. after a group transfer, or when a Head Shepherd "All Groups" record
-    // and a group record exist for the same day). Keep the record where they
-    // were present, else the one for their current group, else the first.
-    if (memberForDedupe && Array.isArray(records) && !req.query.summary) {
-      const myId = String(memberForDedupe._id);
-      // A shared session the member has no row in yet counts as "absent" for
-      // them, so the session count they see matches everyone else's.
-      records = records.map((rec) => {
-        const has = (rec.records || []).some(
-          (r) =>
-            (r.memberId && String(r.memberId) === myId) ||
-            r.memberName === memberForDedupe.fullName,
-        );
-        if (has) return rec;
-        return {
-          ...rec,
-          records: [
-            ...(rec.records || []),
-            {
-              memberId: memberForDedupe._id,
-              memberName: memberForDedupe.fullName,
-              status: "absent",
-              checkInTime: null,
-              scanMethod: "manual",
-            },
-          ],
-        };
-      });
-      const pick = new Map();
-      for (const rec of records) {
-        // CBS: one session per day regardless of location. The location register
-        // where he attended, his home register and his ministry-group mirror all
-        // describe the SAME attendance — keying by location counted it 2-3 times.
-        const key = `${rec.type}|${_sessionDayKey(rec.date)}`;
-        const mine = (rec.records || []).find(
-          (r) =>
-            (r.memberId && String(r.memberId) === myId) ||
-            r.memberName === memberForDedupe.fullName,
-        );
-        const score =
-          (mine && mine.status === "present" ? 2 : 0) +
-          (rec.group && rec.group === memberForDedupe.group ? 1 : 0);
-        const cur = pick.get(key);
-        if (!cur || score > cur.score) pick.set(key, { rec, score });
+        const pick = new Map();
+        for (const rec of records) {
+          // CBS: one session per day regardless of location. The location register
+          // where he attended, his home register and his ministry-group mirror all
+          // describe the SAME attendance — keying by location counted it 2-3 times.
+          const key = `${rec.type}|${_sessionDayKey(rec.date)}`;
+          const mine = (rec.records || []).find(
+            (r) =>
+              (r.memberId && String(r.memberId) === myId) ||
+              r.memberName === memberForDedupe.fullName,
+          );
+          const score =
+            (mine && mine.status === "present" ? 2 : 0) +
+            (rec.group && rec.group === memberForDedupe.group ? 1 : 0);
+          const cur = pick.get(key);
+          if (!cur || score > cur.score) pick.set(key, { rec, score });
+        }
+        const keep = new Set([...pick.values()].map((v) => String(v.rec._id)));
+        records = records.filter((r) => keep.has(String(r._id)));
       }
-      const keep = new Set([...pick.values()].map((v) => String(v.rec._id)));
-      records = records.filter((r) => keep.has(String(r._id)));
+      res.set("Cache-Control", "private, no-cache");
+      res.json(records);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
     }
-    res.set("Cache-Control", "private, no-cache");
-    res.json(records);
-  } catch (error) {
-    res.status(500).json({ error: "Server error" });
-  }
   },
 );
-
 
 /**
  * normalizeCBSLocationRecords
@@ -5071,9 +5147,7 @@ app.post("/api/attendance", authMiddleware, async (req, res) => {
       records.length
     ) {
       // Resolve each record's group from the Member collection if missing
-      const memberIds = records
-        .map((r) => r.memberId)
-        .filter(Boolean);
+      const memberIds = records.map((r) => r.memberId).filter(Boolean);
       const members = await Member.find({ _id: { $in: memberIds } })
         .select("_id group branch fullName")
         .lean();
@@ -5088,7 +5162,8 @@ app.post("/api/attendance", authMiddleware, async (req, res) => {
         const m = mid ? memberMap[mid] : null;
         const gName = m?.group || r.group || null;
         if (!gName) continue; // skip members without a group
-        if (!byGroup[gName]) byGroup[gName] = { records: [], branch: m?.branch || resolvedBranch };
+        if (!byGroup[gName])
+          byGroup[gName] = { records: [], branch: m?.branch || resolvedBranch };
         byGroup[gName].records.push({
           ...r,
           checkInTime: r.checkInTime ? new Date(r.checkInTime) : new Date(),
@@ -5163,7 +5238,8 @@ app.post("/api/attendance", authMiddleware, async (req, res) => {
         const bgList = createdList;
         const bgType = type;
         const bgDay = dayStart;
-        const bgBranch = resolvedBranch || req.user.branch || "MOR Head Quarter";
+        const bgBranch =
+          resolvedBranch || req.user.branch || "MOR Head Quarter";
         const bgUser = req.user;
         setImmediate(() => {
           (async () => {
@@ -5194,7 +5270,10 @@ app.post("/api/attendance", authMiddleware, async (req, res) => {
           })().catch((e) => console.error("all-groups bg:", e.message));
         });
       }
-      await logActivity(`recorded ${type} attendance (all groups → per group)`, req.user);
+      await logActivity(
+        `recorded ${type} attendance (all groups → per group)`,
+        req.user,
+      );
       return res.status(201).json({
         message: "Attendance saved per group",
         count: createdList.length,
@@ -5251,7 +5330,9 @@ app.post("/api/attendance", authMiddleware, async (req, res) => {
     const total = saveRecords.length;
     const present = saveRecords.filter((r) => r.status === "present").length;
     const topicStr =
-      topic != null && String(topic).trim() ? String(topic).trim().slice(0, 500) : null;
+      topic != null && String(topic).trim()
+        ? String(topic).trim().slice(0, 500)
+        : null;
     const attendance = new Attendance({
       type,
       // Never store "all" — resolvedGroup is null only for CBS location scope
@@ -5262,8 +5343,10 @@ app.post("/api/attendance", authMiddleware, async (req, res) => {
       topic: topicStr,
       records: saveRecords.map((r) => {
         let mid = r.memberId;
-        if (mid && typeof mid === "object" && mid.toString) mid = mid.toString();
-        if (mid && !require("mongoose").Types.ObjectId.isValid(mid)) mid = undefined;
+        if (mid && typeof mid === "object" && mid.toString)
+          mid = mid.toString();
+        if (mid && !require("mongoose").Types.ObjectId.isValid(mid))
+          mid = undefined;
         return {
           memberId: mid || undefined,
           memberName: r.memberName,
@@ -5327,9 +5410,16 @@ app.post("/api/attendance", authMiddleware, async (req, res) => {
         try {
           await propagateSharedSessionToAllGroups(bgAttendance);
         } catch (e) {
-          console.error("propagateSharedSessionToAllGroups after POST:", e.message);
+          console.error(
+            "propagateSharedSessionToAllGroups after POST:",
+            e.message,
+          );
         }
-        if (bgType === "fellowship" || bgType === "evangelism" || bgType === "cbs") {
+        if (
+          bgType === "fellowship" ||
+          bgType === "evangelism" ||
+          bgType === "cbs"
+        ) {
           try {
             const prefer =
               bgResolvedGroup ||
@@ -5344,7 +5434,10 @@ app.post("/api/attendance", authMiddleware, async (req, res) => {
               preferredGroup: prefer,
             });
           } catch (qrErr) {
-            console.error("Auto QR generate after manual attendance:", qrErr.message);
+            console.error(
+              "Auto QR generate after manual attendance:",
+              qrErr.message,
+            );
           }
         }
         if (bgType === "cbs") {
@@ -5359,7 +5452,9 @@ app.post("/api/attendance", authMiddleware, async (req, res) => {
         } catch (syncErr) {
           console.error("syncAttendanceToQRScans after POST:", syncErr.message);
         }
-      })().catch((e) => console.error("POST attendance background:", e.message));
+      })().catch((e) =>
+        console.error("POST attendance background:", e.message),
+      );
     });
 
     await logActivity(`recorded ${type} attendance`, req.user);
@@ -5527,12 +5622,10 @@ app.put("/api/attendance/:id", authMiddleware, async (req, res) => {
             await ensurePerGroupQRSessions({
               type: bgAtt.type,
               date: bgAtt.date,
-              cbsLocation:
-                bgAtt.type === "cbs" ? bgAtt.cbsLocation : null,
+              cbsLocation: bgAtt.type === "cbs" ? bgAtt.cbsLocation : null,
               createdBy: bgUserPut._id,
               createdByName: bgUserPut.fullName,
-              branch:
-                bgAtt.branch || bgUserPut.branch || "MOR Head Quarter",
+              branch: bgAtt.branch || bgUserPut.branch || "MOR Head Quarter",
               preferredGroup:
                 bgAtt.group ||
                 (bgUserPut.role === "Group Leader" ? bgUserPut.group : null),
@@ -5574,7 +5667,9 @@ app.patch("/api/attendance/:id/topic", authMiddleware, async (req, res) => {
       });
     const raw = req.body?.topic;
     const topicStr =
-      raw != null && String(raw).trim() ? String(raw).trim().slice(0, 500) : null;
+      raw != null && String(raw).trim()
+        ? String(raw).trim().slice(0, 500)
+        : null;
     attendance.topic = topicStr;
     await attendance.save();
 
@@ -5612,101 +5707,105 @@ app.patch("/api/attendance/:id/topic", authMiddleware, async (req, res) => {
   }
 });
 
+app.get(
+  "/api/dashboard/stats",
+  authMiddleware,
+  perf.cached(["Member", "Group", "CBSLocation"]),
+  async (req, res) => {
+    try {
+      let memberQuery = {},
+        stewardQuery = { isSteward: true },
+        groupQuery = {};
 
-app.get("/api/dashboard/stats", authMiddleware, perf.cached(["Member", "Group", "CBSLocation"]), async (req, res) => {
-  try {
-    let memberQuery = {},
-      stewardQuery = { isSteward: true },
-      groupQuery = {};
-
-    if (req.user.role === "Group Leader" && req.user.group) {
-      memberQuery.group = req.user.group;
-      stewardQuery.group = req.user.group;
-      groupQuery.name = req.user.group;
-    } else if (req.user.role === "Branch Head Shepherd" && req.user.branch) {
-      memberQuery.branch = req.user.branch;
-      stewardQuery.branch = req.user.branch;
-      groupQuery.branch = req.user.branch;
-    } else if (MEMBER_LEVEL_ROLES.includes(req.user.role)) {
-      return res.json({
-        totalMembers: 1,
-        activeGroups: 0,
-        totalStewards: 0,
-        totalCBSLocations: 0,
-        groupPerformance: [],
-      });
-    } else {
-      // Head Shepherd or System Admin — respect the branch query param
-      if (req.query.branch && req.query.branch !== "all") {
-        memberQuery.branch = req.query.branch;
-        stewardQuery.branch = req.query.branch;
-        groupQuery.branch = req.query.branch;
+      if (req.user.role === "Group Leader" && req.user.group) {
+        memberQuery.group = req.user.group;
+        stewardQuery.group = req.user.group;
+        groupQuery.name = req.user.group;
+      } else if (req.user.role === "Branch Head Shepherd" && req.user.branch) {
+        memberQuery.branch = req.user.branch;
+        stewardQuery.branch = req.user.branch;
+        groupQuery.branch = req.user.branch;
+      } else if (MEMBER_LEVEL_ROLES.includes(req.user.role)) {
+        return res.json({
+          totalMembers: 1,
+          activeGroups: 0,
+          totalStewards: 0,
+          totalCBSLocations: 0,
+          groupPerformance: [],
+        });
+      } else {
+        // Head Shepherd or System Admin — respect the branch query param
+        if (req.query.branch && req.query.branch !== "all") {
+          memberQuery.branch = req.query.branch;
+          stewardQuery.branch = req.query.branch;
+          groupQuery.branch = req.query.branch;
+        }
       }
-    }
 
-    const [totalMembers, totalStewards, groups, totalCBSLocations] =
-      await Promise.all([
-        Member.countDocuments(memberQuery),
-        Member.countDocuments(stewardQuery),
-        Group.find(groupQuery).lean(),
-        CBSLocation.countDocuments(
-          req.user.role === "Branch Head Shepherd" && req.user.branch
-            ? { branch: req.user.branch }
-            : groupQuery.branch
-              ? { branch: groupQuery.branch }
-              : {},
-        ),
-      ]);
+      const [totalMembers, totalStewards, groups, totalCBSLocations] =
+        await Promise.all([
+          Member.countDocuments(memberQuery),
+          Member.countDocuments(stewardQuery),
+          Group.find(groupQuery).lean(),
+          CBSLocation.countDocuments(
+            req.user.role === "Branch Head Shepherd" && req.user.branch
+              ? { branch: req.user.branch }
+              : groupQuery.branch
+                ? { branch: groupQuery.branch }
+                : {},
+          ),
+        ]);
 
-    const groupPerformance = [];
-    if (groups.length > 0) {
-      // Single aggregation instead of N Member.find() calls in a loop
-      const groupNames = groups.map((g) => g.name);
-      const memberAgg = await Member.aggregate([
-        { $match: { group: { $in: groupNames } } },
-        {
-          $group: {
-            _id: "$group",
-            memberCount: { $sum: 1 },
-            stewardCount: { $sum: { $cond: ["$isSteward", 1, 0] } },
-            intenseLeaderCount: {
-              $sum: {
-                $cond: [{ $eq: ["$membershipStatus", "Intense"] }, 1, 0],
+      const groupPerformance = [];
+      if (groups.length > 0) {
+        // Single aggregation instead of N Member.find() calls in a loop
+        const groupNames = groups.map((g) => g.name);
+        const memberAgg = await Member.aggregate([
+          { $match: { group: { $in: groupNames } } },
+          {
+            $group: {
+              _id: "$group",
+              memberCount: { $sum: 1 },
+              stewardCount: { $sum: { $cond: ["$isSteward", 1, 0] } },
+              intenseLeaderCount: {
+                $sum: {
+                  $cond: [{ $eq: ["$membershipStatus", "Intense"] }, 1, 0],
+                },
               },
             },
           },
-        },
-      ]);
-      const memberAggMap = {};
-      memberAgg.forEach((r) => {
-        memberAggMap[r._id] = r;
-      });
-      for (const group of groups) {
-        const agg = memberAggMap[group.name] || {
-          memberCount: 0,
-          stewardCount: 0,
-          intenseLeaderCount: 0,
-        };
-        groupPerformance.push({
-          name: group.name,
-          memberCount: agg.memberCount,
-          stewardCount: agg.stewardCount,
-          intenseLeaderCount: agg.intenseLeaderCount,
+        ]);
+        const memberAggMap = {};
+        memberAgg.forEach((r) => {
+          memberAggMap[r._id] = r;
         });
+        for (const group of groups) {
+          const agg = memberAggMap[group.name] || {
+            memberCount: 0,
+            stewardCount: 0,
+            intenseLeaderCount: 0,
+          };
+          groupPerformance.push({
+            name: group.name,
+            memberCount: agg.memberCount,
+            stewardCount: agg.stewardCount,
+            intenseLeaderCount: agg.intenseLeaderCount,
+          });
+        }
       }
-    }
 
-    res.json({
-      totalMembers,
-      activeGroups: groups.length,
-      totalStewards,
-      totalCBSLocations,
-      groupPerformance,
-    });
-  } catch (error) {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+      res.json({
+        totalMembers,
+        activeGroups: groups.length,
+        totalStewards,
+        totalCBSLocations,
+        groupPerformance,
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  },
+);
 
 // ========== GROUPS ROUTES ==========
 // Optional auth middleware — reads token if present, allows public access if not
@@ -5723,52 +5822,63 @@ const optionalAuth = async (req, res, next) => {
   next();
 };
 
-app.get("/api/groups", optionalAuth, perf.cached(["Group", "Member"]), async (req, res) => {
-  try {
-    const query = {};
-    if (req.query.branch) {
-      query.branch = req.query.branch;
-    } else if (req.user && req.user.role === "Branch Head Shepherd") {
-      query.branch = req.user.branch;
-    }
-    const memberQuery = query.branch ? { branch: query.branch } : {};
-    // Count inside MongoDB (one small result) instead of shipping every member
-    // to Node and filtering the whole list four times per group.
-    const [groups, countRows] = await Promise.all([
-      Group.find(query).lean(),
-      Member.aggregate([
-        { $match: memberQuery },
-        {
-          $group: {
-            _id: "$group",
-            memberCount: { $sum: 1 },
-            stewardCount: { $sum: { $cond: [{ $eq: ["$isSteward", true] }, 1, 0] } },
-            intenseLeaderCount: {
-              $sum: { $cond: [{ $eq: ["$membershipStatus", "Intense"] }, 1, 0] },
-            },
-            consistentCount: {
-              $sum: { $cond: [{ $eq: ["$membershipStatus", "Consistent"] }, 1, 0] },
+app.get(
+  "/api/groups",
+  optionalAuth,
+  perf.cached(["Group", "Member"]),
+  async (req, res) => {
+    try {
+      const query = {};
+      if (req.query.branch) {
+        query.branch = req.query.branch;
+      } else if (req.user && req.user.role === "Branch Head Shepherd") {
+        query.branch = req.user.branch;
+      }
+      const memberQuery = query.branch ? { branch: query.branch } : {};
+      // Count inside MongoDB (one small result) instead of shipping every member
+      // to Node and filtering the whole list four times per group.
+      const [groups, countRows] = await Promise.all([
+        Group.find(query).lean(),
+        Member.aggregate([
+          { $match: memberQuery },
+          {
+            $group: {
+              _id: "$group",
+              memberCount: { $sum: 1 },
+              stewardCount: {
+                $sum: { $cond: [{ $eq: ["$isSteward", true] }, 1, 0] },
+              },
+              intenseLeaderCount: {
+                $sum: {
+                  $cond: [{ $eq: ["$membershipStatus", "Intense"] }, 1, 0],
+                },
+              },
+              consistentCount: {
+                $sum: {
+                  $cond: [{ $eq: ["$membershipStatus", "Consistent"] }, 1, 0],
+                },
+              },
             },
           },
-        },
-      ]),
-    ]);
-    const counts = new Map(countRows.map((r) => [r._id, r]));
-    const groupsWithCounts = groups.map((group) => {
-      const c = counts.get(group.name);
-      return {
-        ...group,
-        memberCount: c ? c.memberCount : 0,
-        stewardCount: c ? c.stewardCount : 0,
-        intenseLeaderCount: c ? c.intenseLeaderCount : 0,
-        consistentCount: c ? c.consistentCount : 0,
-      };
-    });
-    res.json(groupsWithCounts);
-  } catch (error) {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+        ]),
+      ]);
+      const counts = new Map(countRows.map((r) => [r._id, r]));
+      const groupsWithCounts = groups.map((group) => {
+        const c = counts.get(group.name);
+        return {
+          ...group,
+          memberCount: c ? c.memberCount : 0,
+          stewardCount: c ? c.stewardCount : 0,
+          intenseLeaderCount: c ? c.intenseLeaderCount : 0,
+          consistentCount: c ? c.consistentCount : 0,
+        };
+      });
+      res.json(groupsWithCounts);
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
+    }
+  },
+);
 
 app.post(
   "/api/groups",
@@ -5920,20 +6030,25 @@ app.delete(
 );
 
 // ========== CBS LOCATIONS ==========
-app.get("/api/cbs-locations", optionalAuth, perf.cached(["CBSLocation"]), async (req, res) => {
-  try {
-    const query = {};
-    if (req.query.branch) {
-      query.branch = req.query.branch;
-    } else if (req.user?.role === "Branch Head Shepherd" && req.user.branch) {
-      // Auto-scope to the shepherd's branch so they only see their own locations
-      query.branch = req.user.branch;
+app.get(
+  "/api/cbs-locations",
+  optionalAuth,
+  perf.cached(["CBSLocation"]),
+  async (req, res) => {
+    try {
+      const query = {};
+      if (req.query.branch) {
+        query.branch = req.query.branch;
+      } else if (req.user?.role === "Branch Head Shepherd" && req.user.branch) {
+        // Auto-scope to the shepherd's branch so they only see their own locations
+        query.branch = req.user.branch;
+      }
+      res.json(await CBSLocation.find(query));
+    } catch (error) {
+      res.status(500).json({ error: "Server error" });
     }
-    res.json(await CBSLocation.find(query));
-  } catch (error) {
-    res.status(500).json({ error: "Server error" });
-  }
-});
+  },
+);
 
 app.post(
   "/api/cbs-locations",
@@ -5949,8 +6064,7 @@ app.post(
         let leader = await User.findById(leaderId);
         if (!leader) {
           const lm = await Member.findById(leaderId);
-          if (lm)
-            leader = await User.findOne({ phoneNumber: lm.phoneNumber });
+          if (lm) leader = await User.findOne({ phoneNumber: lm.phoneNumber });
         }
         if (leader) {
           leaderInfo = {
@@ -6079,10 +6193,22 @@ const CRITERIA_ACTIVITY_LABEL = {
   evangelism: "Evangelism",
 };
 const CRITERIA_FIELDS = {
-  perSession: { label: "Minimum members per session", max: 100000, integer: true },
-  perQuarter: { label: "Members expected per quarter", max: 10000000, integer: true },
+  perSession: {
+    label: "Minimum members per session",
+    max: 100000,
+    integer: true,
+  },
+  perQuarter: {
+    label: "Members expected per quarter",
+    max: 10000000,
+    integer: true,
+  },
   weeklyAvgScore: { label: "Weekly average score", max: 100, integer: false },
-  quarterlyAvgScore: { label: "Quarterly average score", max: 100, integer: false },
+  quarterlyAvgScore: {
+    label: "Quarterly average score",
+    max: 100,
+    integer: false,
+  },
 };
 
 // Validates a PUT body. Blank / null = "no target". Returns { data } or { error }.
@@ -6111,7 +6237,8 @@ function validateCriteriaPayload(body) {
       if (n < 0) return { error: `${where} cannot be negative` };
       if (spec.integer && !Number.isInteger(n))
         return { error: `${where} must be a whole number` };
-      if (n > spec.max) return { error: `${where} cannot be more than ${spec.max}` };
+      if (n > spec.max)
+        return { error: `${where} cannot be more than ${spec.max}` };
       clean[field] = spec.integer ? n : Math.round(n * 10) / 10;
     }
     if (
@@ -6141,7 +6268,9 @@ function shapeCriteria(doc) {
   }
   const ft = d.firstTimerMinAttendance;
   shaped.firstTimerMinAttendance =
-    ft == null || !Number.isFinite(Number(ft)) ? 3 : Math.max(1, Math.min(12, Math.floor(Number(ft))));
+    ft == null || !Number.isFinite(Number(ft))
+      ? 3
+      : Math.max(1, Math.min(12, Math.floor(Number(ft))));
   shaped.updatedAt = d.updatedAt || null;
   shaped.updatedByName = d.updatedByName || null;
   return shaped;
@@ -6173,8 +6302,9 @@ app.put(
       // Allow saving only firstTimerMinAttendance without activity targets
       const body = req.body || {};
       let v = { data: {} };
-      const hasActivity =
-        CRITERIA_ACTIVITIES.some((a) => body[a] !== undefined);
+      const hasActivity = CRITERIA_ACTIVITIES.some(
+        (a) => body[a] !== undefined,
+      );
       if (hasActivity) {
         v = validateCriteriaPayload(body);
         if (v.error) return res.status(400).json({ error: v.error });
@@ -6195,7 +6325,8 @@ app.put(
           const n = typeof raw === "number" ? raw : Number(String(raw).trim());
           if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1 || n > 12) {
             return res.status(400).json({
-              error: "First Timer attendance criterion must be a whole number between 1 and 12",
+              error:
+                "First Timer attendance criterion must be a whole number between 1 and 12",
             });
           }
           $set.firstTimerMinAttendance = n;
@@ -6333,118 +6464,111 @@ app.delete(
 );
 
 // ========== QR ROUTES ==========
-app.post(
-  "/api/qr/generate",
-  authMiddleware,
-  async (req, res) => {
-    try {
-      const { type, group, date } = req.body;
-      let { cbsLocation } = req.body;
-      if (!type || !date)
-        return res.status(400).json({ error: "type and date required" });
+app.post("/api/qr/generate", authMiddleware, async (req, res) => {
+  try {
+    const { type, group, date } = req.body;
+    let { cbsLocation } = req.body;
+    if (!type || !date)
+      return res.status(400).json({ error: "type and date required" });
 
-      const isElevated = LEADERSHIP_ROLES.includes(req.user.role);
-      const isCBSLocLeader = req.user.isCBSLeader === true;
-      if (!isElevated && !isCBSLocLeader) {
-        return res.status(403).json({ error: "Access denied" });
-      }
-      if (!isElevated && isCBSLocLeader) {
-        if (type !== "cbs") {
-          return res.status(403).json({
-            error:
-              "CBS Location Leaders can only generate QR codes for CBS sessions",
-          });
-        }
-        if (!req.user.assignedCBSLocation) {
-          return res.status(403).json({
-            error: "No CBS location assigned to your account",
-          });
-        }
-        cbsLocation = req.user.assignedCBSLocation;
-      }
-
-      const sessionDate = new Date(date);
-      const dateStr = sessionDate.toISOString().split("T")[0];
-      const expiresAt = getQRExpiry(type, date);
-      if (new Date() > expiresAt)
-        return res.status(400).json({
-          error: "Registration time has already closed for this session",
-        });
-
-      // Group Leader always generates for their own group only (never "all")
-      // Head/Branch shepherds may pass null/empty = create per-group sessions for all
-      let preferredGroup = null;
-      if (req.user.role === "Group Leader" && !isCBSLocLeader) {
-        preferredGroup = req.user.group;
-      } else if (group && group !== "all" && group !== "All" && group !== "") {
-        preferredGroup = group;
-      }
-
-      // Create / reuse per-group QR sessions (fellowship & evangelism) or
-      // location session (CBS). Every group gets its own token so group leaders
-      // only ever see and print their own group's QR code.
-      // Always pass YYYY-MM-DD so every group gets a session for the same day
-      const session = await ensurePerGroupQRSessions({
-        type,
-        date: dateStr,
-        cbsLocation: type === "cbs" ? cbsLocation : null,
-        createdBy: req.user._id,
-        createdByName: req.user.fullName,
-        branch: req.user.branch || "MOR Head Quarter",
-        preferredGroup,
-      });
-
-      if (!session) {
-        return res.status(400).json({
-          error: "Could not create QR session (expired or no groups)",
-        });
-      }
-
-      // Seed Attendance documents so the date appears in manual dropdowns
-      // for every group (fellowship/evangelism) or every CBS location.
-      if (
-        SHARED_SESSION_TYPES.includes(type) ||
-        type === "cbs"
-      ) {
-        await ensureAttendanceDateFromQR(
-          type,
-          dateStr,
-          req.user._id,
-          req.user.fullName,
-        );
-      }
-
-      // Count how many group sessions exist for this type+date (for response)
-      let groupSessionCount = 1;
-      if (type !== "cbs") {
-        const dayStart = new Date(dateStr + "T00:00:00.000Z");
-        const dayEnd = new Date(dateStr + "T23:59:59.999Z");
-        groupSessionCount = await QRSession.countDocuments({
-          type,
-          group: { $ne: null },
-          date: { $gte: dayStart, $lte: dayEnd },
-        });
-      }
-
-      const qrUrl = `${process.env.FRONTEND_URL || "https://mor-fellowship.vercel.app"}/qr-scan?token=${session.token}`;
-      // Detect reuse: session already existed before this call (createdAt older than ~2s)
-      const reused =
-        session.createdAt &&
-        Date.now() - new Date(session.createdAt).getTime() > 3000;
-
-      res.status(reused ? 200 : 201).json({
-        token: session.token,
-        qrUrl,
-        session,
-        reused: !!reused,
-        groupSessionCount,
-      });
-    } catch (error) {
-      console.error("QR generate error:", error);
-      res.status(500).json({ error: "Server error" });
+    const isElevated = LEADERSHIP_ROLES.includes(req.user.role);
+    const isCBSLocLeader = req.user.isCBSLeader === true;
+    if (!isElevated && !isCBSLocLeader) {
+      return res.status(403).json({ error: "Access denied" });
     }
-  },
-);
+    if (!isElevated && isCBSLocLeader) {
+      if (type !== "cbs") {
+        return res.status(403).json({
+          error:
+            "CBS Location Leaders can only generate QR codes for CBS sessions",
+        });
+      }
+      if (!req.user.assignedCBSLocation) {
+        return res.status(403).json({
+          error: "No CBS location assigned to your account",
+        });
+      }
+      cbsLocation = req.user.assignedCBSLocation;
+    }
+
+    const sessionDate = new Date(date);
+    const dateStr = sessionDate.toISOString().split("T")[0];
+    const expiresAt = getQRExpiry(type, date);
+    if (new Date() > expiresAt)
+      return res.status(400).json({
+        error: "Registration time has already closed for this session",
+      });
+
+    // Group Leader always generates for their own group only (never "all")
+    // Head/Branch shepherds may pass null/empty = create per-group sessions for all
+    let preferredGroup = null;
+    if (req.user.role === "Group Leader" && !isCBSLocLeader) {
+      preferredGroup = req.user.group;
+    } else if (group && group !== "all" && group !== "All" && group !== "") {
+      preferredGroup = group;
+    }
+
+    // Create / reuse per-group QR sessions (fellowship & evangelism) or
+    // location session (CBS). Every group gets its own token so group leaders
+    // only ever see and print their own group's QR code.
+    // Always pass YYYY-MM-DD so every group gets a session for the same day
+    const session = await ensurePerGroupQRSessions({
+      type,
+      date: dateStr,
+      cbsLocation: type === "cbs" ? cbsLocation : null,
+      createdBy: req.user._id,
+      createdByName: req.user.fullName,
+      branch: req.user.branch || "MOR Head Quarter",
+      preferredGroup,
+    });
+
+    if (!session) {
+      return res.status(400).json({
+        error: "Could not create QR session (expired or no groups)",
+      });
+    }
+
+    // Seed Attendance documents so the date appears in manual dropdowns
+    // for every group (fellowship/evangelism) or every CBS location.
+    if (SHARED_SESSION_TYPES.includes(type) || type === "cbs") {
+      await ensureAttendanceDateFromQR(
+        type,
+        dateStr,
+        req.user._id,
+        req.user.fullName,
+      );
+    }
+
+    // Count how many group sessions exist for this type+date (for response)
+    let groupSessionCount = 1;
+    if (type !== "cbs") {
+      const dayStart = new Date(dateStr + "T00:00:00.000Z");
+      const dayEnd = new Date(dateStr + "T23:59:59.999Z");
+      groupSessionCount = await QRSession.countDocuments({
+        type,
+        group: { $ne: null },
+        date: { $gte: dayStart, $lte: dayEnd },
+      });
+    }
+
+    const qrUrl = `${process.env.FRONTEND_URL || "https://mor-fellowship.vercel.app"}/qr-scan?token=${session.token}`;
+    // Detect reuse: session already existed before this call (createdAt older than ~2s)
+    const reused =
+      session.createdAt &&
+      Date.now() - new Date(session.createdAt).getTime() > 3000;
+
+    res.status(reused ? 200 : 201).json({
+      token: session.token,
+      qrUrl,
+      session,
+      reused: !!reused,
+      groupSessionCount,
+    });
+  } catch (error) {
+    console.error("QR generate error:", error);
+    res.status(500).json({ error: "Server error" });
+  }
+});
 
 app.get("/api/qr/session/:token", async (req, res) => {
   try {
@@ -6529,10 +6653,7 @@ app.post("/api/qr/scan/:token", authMiddleware, async (req, res) => {
     if (session.type === "cbs") {
       // CBS is ALWAYS location-based: record present where they scanned.
       // Do not write presence into the member's home location or ministry group.
-      const loc =
-        session.cbsLocation ||
-        member.cbsLocation ||
-        null;
+      const loc = session.cbsLocation || member.cbsLocation || null;
       if (loc) {
         try {
           await recordCBSPresentAtLocation({
@@ -6664,7 +6785,9 @@ app.post("/api/qr/scan/:token", authMiddleware, async (req, res) => {
         });
       }
       const total = attendance.records.length;
-      const present = attendance.records.filter((r) => r.status === "present").length;
+      const present = attendance.records.filter(
+        (r) => r.status === "present",
+      ).length;
       attendance.stats = {
         total,
         present,
@@ -6702,7 +6825,7 @@ app.post("/api/qr/scan/:token", authMiddleware, async (req, res) => {
       });
     }
 
-        await logActivity(
+    await logActivity(
       `scanned QR attendance (${session.type}) — ${timing === "on_time" ? "on time" : "late"}`,
       req.user,
     );
@@ -6858,9 +6981,7 @@ app.get("/api/qr/sessions", authMiddleware, async (req, res) => {
               .limit(20)
               .lean();
             const days = new Set(
-              cbsRecent.map((s) =>
-                new Date(s.date).toISOString().slice(0, 10),
-              ),
+              cbsRecent.map((s) => new Date(s.date).toISOString().slice(0, 10)),
             );
             const attDays = await Attendance.aggregate([
               { $match: { type: "cbs", date: { $gte: since } } },
@@ -6892,7 +7013,7 @@ app.get("/api/qr/sessions", authMiddleware, async (req, res) => {
         );
       }
 
-            // Build query: own group sessions + own CBS location + own created
+      // Build query: own group sessions + own CBS location + own created
       const orClauses = [];
       if (isGroupLeader) {
         orClauses.push({ group: req.user.group });
@@ -6940,7 +7061,9 @@ app.get("/api/qr/sessions/:id", authMiddleware, async (req, res) => {
       session.group &&
       session.group !== req.user.group
     ) {
-      return res.status(403).json({ error: "Access denied — not your group QR" });
+      return res
+        .status(403)
+        .json({ error: "Access denied — not your group QR" });
     }
 
     const out = session.toObject();
@@ -6950,9 +7073,7 @@ app.get("/api/qr/sessions/:id", authMiddleware, async (req, res) => {
 
     // Scope to the viewer's group when they are a group leader
     const viewGroup =
-      req.user.role === "Group Leader"
-        ? req.user.group
-        : session.group || null;
+      req.user.role === "Group Leader" ? req.user.group : session.group || null;
 
     if (viewGroup) {
       out.scans = (out.scans || []).filter((s) => s.group === viewGroup);
@@ -6998,9 +7119,7 @@ app.get("/api/qr/sessions/:id", authMiddleware, async (req, res) => {
     const scanKey = (name, id) =>
       (id ? id.toString() : "") + "|" + (name || "");
     const existingKeys = new Set(
-      (out.scans || []).map((s) =>
-        scanKey(s.memberName, s.memberId),
-      ),
+      (out.scans || []).map((s) => scanKey(s.memberName, s.memberId)),
     );
 
     for (const att of attDocs) {
@@ -7009,11 +7128,7 @@ app.get("/api/qr/sessions/:id", authMiddleware, async (req, res) => {
         const key = scanKey(r.memberName, r.memberId);
         if (existingKeys.has(key)) continue;
         // Skip if name already present under another key
-        if (
-          (out.scans || []).some(
-            (s) => s.memberName === r.memberName,
-          )
-        )
+        if ((out.scans || []).some((s) => s.memberName === r.memberName))
           continue;
 
         const checkIn = r.checkInTime ? new Date(r.checkInTime) : null;
@@ -7041,7 +7156,9 @@ app.get("/api/qr/sessions/:id", authMiddleware, async (req, res) => {
       const att =
         attDocs.find((a) => a.group === viewGroup) || attDocs[0] || null;
       if (att) {
-        const present = (att.records || []).filter((r) => r.status === "present");
+        const present = (att.records || []).filter(
+          (r) => r.status === "present",
+        );
         const absent = (att.records || []).filter((r) => r.status === "absent");
         const lateScans = (out.scans || []).filter((s) => s.timing === "late");
         out.groupSummary = {
@@ -7050,7 +7167,10 @@ app.get("/api/qr/sessions/:id", authMiddleware, async (req, res) => {
           present: att.stats?.present ?? present.length,
           absent: att.stats?.absent ?? absent.length,
           late: lateScans.length,
-          onTime: Math.max(0, (att.stats?.present ?? present.length) - lateScans.length),
+          onTime: Math.max(
+            0,
+            (att.stats?.present ?? present.length) - lateScans.length,
+          ),
           percentage: att.stats?.percentage ?? 0,
           records: att.records || [],
         };
@@ -7295,7 +7415,10 @@ app.post("/api/reports", authMiddleware, async (req, res) => {
     // Reports without a group/branch target are for Head Shepherds only
     // (personal to each HS). Group-scoped reports keep type "report" + targetGroup.
     const hsRecipients = await User.find(
-      { role: { $in: ["Head Shepherd", "System Admin"] }, approvalStatus: { $ne: "pending" } },
+      {
+        role: { $in: ["Head Shepherd", "System Admin"] },
+        approvalStatus: { $ne: "pending" },
+      },
       { _id: 1 },
     ).lean();
     await Promise.all(
@@ -7580,7 +7703,9 @@ app.post("/api/push/unsubscribe", authMiddleware, async (req, res) => {
 app.get("/api/push/status", authMiddleware, async (req, res) => {
   try {
     const devices = await PushSubscription.find({ user: req.user._id })
-      .select("endpoint userAgent lastSuccessAt lastFailureAt lastError failCount updatedAt")
+      .select(
+        "endpoint userAgent lastSuccessAt lastFailureAt lastError failCount updatedAt",
+      )
       .lean();
     res.json({
       configured: getPushService().configured,
@@ -7611,11 +7736,13 @@ app.post("/api/push/test", authMiddleware, async (req, res) => {
     const result = await getPushService().sendTestToUser(req.user);
     if (!result.configured)
       return res.status(503).json({
-        error: "Push is not configured on the server (VAPID environment variables missing).",
+        error:
+          "Push is not configured on the server (VAPID environment variables missing).",
       });
     if (!result.devices.length)
       return res.status(404).json({
-        error: "No device is registered for your account yet. Open the app on your phone, allow notifications, then try again.",
+        error:
+          "No device is registered for your account yet. Open the app on your phone, allow notifications, then try again.",
       });
     res.json(result);
   } catch (error) {
@@ -8013,10 +8140,13 @@ const SESSIONS_PER_QUARTER = 12; // used for percentage / average / status
 let FIRST_TIMER_MIN_ATTENDANCE = 3; // default; overridden from Criteria when available
 async function loadFirstTimerMinAttendance() {
   try {
-    const doc = await Criteria.findOne({ key: "global" }).select("firstTimerMinAttendance").lean();
+    const doc = await Criteria.findOne({ key: "global" })
+      .select("firstTimerMinAttendance")
+      .lean();
     if (doc && doc.firstTimerMinAttendance != null) {
       const n = Math.floor(Number(doc.firstTimerMinAttendance));
-      if (Number.isFinite(n) && n >= 1 && n <= 12) FIRST_TIMER_MIN_ATTENDANCE = n;
+      if (Number.isFinite(n) && n >= 1 && n <= 12)
+        FIRST_TIMER_MIN_ATTENDANCE = n;
     }
   } catch (e) {
     console.error("loadFirstTimerMinAttendance:", e.message);
@@ -8091,18 +8221,15 @@ async function loadGroupQuarterSessions(group, start, end) {
     date: { $gte: start, $lt: end },
     $or: [{ group: group.name }, { group: { $in: GENERIC_GROUP_VALUES } }],
   })
-    .select("date group branch records.memberId records.memberName records.status")
+    .select(
+      "date group branch records.memberId records.memberName records.status",
+    )
     .lean();
 
   const byDate = new Map();
   for (const doc of docs) {
     const isGeneric = GENERIC_GROUP_VALUES.includes(doc.group);
-    if (
-      isGeneric &&
-      doc.branch &&
-      group.branch &&
-      doc.branch !== group.branch
-    )
+    if (isGeneric && doc.branch && group.branch && doc.branch !== group.branch)
       continue;
     const key = attDateKey(doc.date);
     if (!byDate.has(key))
@@ -8153,7 +8280,9 @@ async function runQuarterlyStatusUpdate(quarterDate) {
       // a group that has not marked ANYONE present this quarter has not started,
       // so no automatic status update may take effect for it.
       if (!sessions.some((s) => s.ids.size > 0 || s.names.size > 0)) {
-        console.log(`   ↳ ${group.name}: nothing marked in ${quarterLabel} — skipped`);
+        console.log(
+          `   ↳ ${group.name}: nothing marked in ${quarterLabel} — skipped`,
+        );
         continue;
       }
 
@@ -8177,9 +8306,17 @@ async function runQuarterlyStatusUpdate(quarterDate) {
       });
 
       // Create the StatusUpdate, apply it when automatic, log + notify.
-      const applyChange = async (member, fromStatus, result, trigger, attended, pct) => {
+      const applyChange = async (
+        member,
+        fromStatus,
+        result,
+        trigger,
+        attended,
+        pct,
+      ) => {
         const direction =
-          STATUS_ORDER.indexOf(result.toStatus) > STATUS_ORDER.indexOf(fromStatus)
+          STATUS_ORDER.indexOf(result.toStatus) >
+          STATUS_ORDER.indexOf(fromStatus)
             ? "up"
             : "down";
 
@@ -8255,14 +8392,34 @@ async function runQuarterlyStatusUpdate(quarterDate) {
           ? `${member.fullName} (${group.name} Group) has a pending status change from "${fromStatus}" to "${result.toStatus}" for ${quarterLabel} (attendance: ${pctStr}). Please review and approve or reject in the Status Updates section.`
           : `${member.fullName} in ${group.name} Group has been ${dirWord} from "${fromStatus}" to "${result.toStatus}" for ${quarterLabel} (attendance: ${pctStr}).`;
 
-        const memberUser = await User.findOne({ phoneNumber: member.phoneNumber });
+        const memberUser = await User.findOne({
+          phoneNumber: member.phoneNumber,
+        });
         if (memberUser)
-          await sendSystemNotification(memberTitle, memberMsg, "personal", null, memberUser._id);
+          await sendSystemNotification(
+            memberTitle,
+            memberMsg,
+            "personal",
+            null,
+            memberUser._id,
+          );
         if (groupLeaderUser)
-          await sendSystemNotification(leaderTitle, leaderMsg, "personal", null, groupLeaderUser._id);
+          await sendSystemNotification(
+            leaderTitle,
+            leaderMsg,
+            "personal",
+            null,
+            groupLeaderUser._id,
+          );
         await Promise.all(
           headShepherds.map((hs) =>
-            sendSystemNotification(leaderTitle, leaderMsg, "personal", null, hs._id),
+            sendSystemNotification(
+              leaderTitle,
+              leaderMsg,
+              "personal",
+              null,
+              hs._id,
+            ),
           ),
         );
         await logActivity(
@@ -8278,11 +8435,24 @@ async function runQuarterlyStatusUpdate(quarterDate) {
         let currentStatus = member.membershipStatus;
 
         // ── Step 1: First Timer → Inconsistent after 3 attendances (any week) ──
-        const attendedSoFar = sessions.filter((s) => wasPresent(member, s)).length;
+        const attendedSoFar = sessions.filter((s) =>
+          wasPresent(member, s),
+        ).length;
         const ft = evalFirstTimer(currentStatus, attendedSoFar);
         if (ft) {
-          const pct = parseFloat(((attendedSoFar / SESSIONS_PER_QUARTER) * 100).toFixed(1));
-          if (await applyChange(member, currentStatus, ft, "first-timer-3", attendedSoFar, pct))
+          const pct = parseFloat(
+            ((attendedSoFar / SESSIONS_PER_QUARTER) * 100).toFixed(1),
+          );
+          if (
+            await applyChange(
+              member,
+              currentStatus,
+              ft,
+              "first-timer-3",
+              attendedSoFar,
+              pct,
+            )
+          )
             currentStatus = ft.toStatus;
         }
 
@@ -8307,10 +8477,21 @@ async function runQuarterlyStatusUpdate(quarterDate) {
         if (done) continue;
 
         const attended12 = counted.filter((s) => wasPresent(member, s)).length;
-        const pct = parseFloat(((attended12 / SESSIONS_PER_QUARTER) * 100).toFixed(1));
-        const result = evalStatusUp(currentStatus, pct) || evalStatusDown(currentStatus, pct);
+        const pct = parseFloat(
+          ((attended12 / SESSIONS_PER_QUARTER) * 100).toFixed(1),
+        );
+        const result =
+          evalStatusUp(currentStatus, pct) ||
+          evalStatusDown(currentStatus, pct);
         if (!result) continue;
-        await applyChange(member, currentStatus, result, "quarterly", attended12, pct);
+        await applyChange(
+          member,
+          currentStatus,
+          result,
+          "quarterly",
+          attended12,
+          pct,
+        );
       }
     }
 
@@ -8324,22 +8505,27 @@ async function runQuarterlyStatusUpdate(quarterDate) {
   }
 }
 
-
 // ── 12-week percentage rule for reports ─────────────────────────────────────
 // Attendance COUNTS use every recorded fellowship week (13 per quarter, 52 per
 // year). Percentages, averages and performance use only the first 12 weeks of
 // each quarter (48 per year). This marks every fellowship session with
 // `_counted` = true when its week is one of the first 12 of its group + quarter.
-function flagCountedFellowshipSessions(sessions, perQuarter = SESSIONS_PER_QUARTER) {
+function flagCountedFellowshipSessions(
+  sessions,
+  perQuarter = SESSIONS_PER_QUARTER,
+) {
   const isGeneric = (g) => GENERIC_GROUP_VALUES.includes(g);
   const qKey = (d) => {
     const x = new Date(d);
     return x.getUTCFullYear() + "-Q" + (Math.floor(x.getUTCMonth() / 3) + 1);
   };
-  const allDates = {}, genericDates = {}, groupDates = {};
+  const allDates = {},
+    genericDates = {},
+    groupDates = {};
   const add = (map, k, v) => (map[k] || (map[k] = new Set())).add(v);
   sessions.forEach((s) => {
-    const q = qKey(s.date), dk = attDateKey(s.date);
+    const q = qKey(s.date),
+      dk = attDateKey(s.date);
     add(allDates, q, dk);
     if (isGeneric(s.group)) add(genericDates, q, dk);
     else add(groupDates, s.group + "|" + q, dk);
@@ -8348,12 +8534,16 @@ function flagCountedFellowshipSessions(sessions, perQuarter = SESSIONS_PER_QUART
   const cache = {};
   const counted = (key, set) => cache[key] || (cache[key] = firstN(set));
   sessions.forEach((s) => {
-    const q = qKey(s.date), dk = attDateKey(s.date);
+    const q = qKey(s.date),
+      dk = attDateKey(s.date);
     if (isGeneric(s.group)) {
       s._counted = counted("all|" + q, allDates[q]).has(dk);
     } else {
       const k = s.group + "|" + q;
-      const union = new Set([...(groupDates[k] || []), ...(genericDates[q] || [])]);
+      const union = new Set([
+        ...(groupDates[k] || []),
+        ...(genericDates[q] || []),
+      ]);
       s._counted = counted("g|" + k, union).has(dk);
     }
   });
@@ -8443,7 +8633,10 @@ app.get("/api/status-updates", authMiddleware, async (req, res) => {
       query.group = group;
     }
     // default stays 300; the printed report asks for more so no group is truncated
-    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 300, 1), 5000);
+    const limit = Math.min(
+      Math.max(parseInt(req.query.limit, 10) || 300, 1),
+      5000,
+    );
     const updates = await StatusUpdate.find(query)
       .sort({ createdAt: -1 })
       .limit(limit)
@@ -8789,7 +8982,10 @@ app.post(
             fromStatus: { $ne: "First Timer" },
           }));
         if (movedAlready)
-          return res.json({ duplicate: true, reason: "already moved this quarter" });
+          return res.json({
+            duplicate: true,
+            reason: "already moved this quarter",
+          });
       }
 
       // If changeType is "auto" — also apply to Member + User records immediately
@@ -8810,7 +9006,11 @@ app.post(
         // second step in this quarter (First Timer 3-attendance move is tracked apart
         // from the 12-week move).
         try {
-          const dupe = await StatusUpdate.findOne({ memberId, quarter, toStatus });
+          const dupe = await StatusUpdate.findOne({
+            memberId,
+            quarter,
+            toStatus,
+          });
           if (!dupe)
             await StatusUpdate.create({
               memberId,
@@ -8825,7 +9025,8 @@ app.post(
               attended: attended ?? 0,
               totalSessions: 12,
               quarter: quarter || currentQuarterLabel(),
-              trigger: fromStatus === "First Timer" ? "first-timer-3" : "quarterly",
+              trigger:
+                fromStatus === "First Timer" ? "first-timer-3" : "quarterly",
               status: "auto",
               appliedAt: new Date(),
             });
@@ -9025,7 +9226,8 @@ function birthdayMonthDays(date) {
   const m = date.getUTCMonth() + 1;
   const d = date.getUTCDate();
   const out = [[m, d]];
-  if (m === 2 && d === 28 && !isLeapYear(date.getUTCFullYear())) out.push([2, 29]);
+  if (m === 2 && d === 28 && !isLeapYear(date.getUTCFullYear()))
+    out.push([2, 29]);
   return out;
 }
 
@@ -9043,7 +9245,10 @@ function birthdayMatch(date) {
   };
 }
 
-const firstNameOf = (name) => String(name || "").trim().split(/\s+/)[0] || "Beloved";
+const firstNameOf = (name) =>
+  String(name || "")
+    .trim()
+    .split(/\s+/)[0] || "Beloved";
 
 /**
  * Everyone whose birthday is on `date`: Members (the church's people) merged with
@@ -9076,7 +9281,9 @@ async function findBirthdayPeople(date) {
         userId: u._id,
       });
   // Attach the app account (if any) to every celebrant.
-  const need = [...byPhone.values()].filter((p) => !p.userId).map((p) => p.phone);
+  const need = [...byPhone.values()]
+    .filter((p) => !p.userId)
+    .map((p) => p.phone);
   if (need.length) {
     const accounts = await User.find({
       phoneNumber: { $in: need },
@@ -9103,7 +9310,10 @@ async function claimBirthdaySend(personKey, year, kind) {
   }
 }
 
-async function runBirthdayNotifications({ now = new Date(), force = false } = {}) {
+async function runBirthdayNotifications({
+  now = new Date(),
+  force = false,
+} = {}) {
   const summary = { celebrants: 0, wishes: 0, announcements: 0 };
   if (!force && now.getUTCHours() < BIRTHDAY_SEND_FROM_HOUR_UTC) return summary;
   const year = now.getUTCFullYear();
@@ -9176,7 +9386,10 @@ app.get("/api/birthday/today", authMiddleware, async (req, res) => {
     }
     const dateKey = now.toISOString().slice(0, 10);
     let isBirthday = false;
-    if (dob instanceof Date || (dob && !Number.isNaN(new Date(dob).getTime()))) {
+    if (
+      dob instanceof Date ||
+      (dob && !Number.isNaN(new Date(dob).getTime()))
+    ) {
       const d = new Date(dob);
       isBirthday = birthdayMonthDays(now).some(
         ([m, day]) => d.getUTCMonth() + 1 === m && d.getUTCDate() === day,
@@ -9230,10 +9443,15 @@ async function stripBirthYears() {
     User.updateMany(filter, pipeline),
   ]);
   const n = (m.modifiedCount || 0) + (u.modifiedCount || 0);
-  if (n) console.log(`🎂 Removed birth year from ${n} record(s) (day & month kept).`);
+  if (n)
+    console.log(
+      `🎂 Removed birth year from ${n} record(s) (day & month kept).`,
+    );
 }
 setTimeout(() => {
-  stripBirthYears().catch((e) => console.error("stripBirthYears error:", e.message));
+  stripBirthYears().catch((e) =>
+    console.error("stripBirthYears error:", e.message),
+  );
 }, 10 * 1000);
 
 // ========== DATABASE INITIALIZATION ==========
@@ -9662,7 +9880,8 @@ app.get(
         const map = {};
         sessions.forEach((s) => {
           const g = s.group || "__unassigned__";
-          if (!map[g]) map[g] = { present: 0, total: 0, cPresent: 0, cTotal: 0 };
+          if (!map[g])
+            map[g] = { present: 0, total: 0, cPresent: 0, cTotal: 0 };
           (s.records || []).forEach((r) => {
             map[g].total++;
             if (r.status === "present") map[g].present++;
@@ -9678,7 +9897,9 @@ app.get(
       // Pick ALL winners (ties allowed): zero-absent first, else fewest absent
       // Returns an array of winners (could be multiple on tie)
       const findBestMembers = (sessions) => {
-        const members = buildMemberStats(sessions).filter((m) => m.cPresent > 0);
+        const members = buildMemberStats(sessions).filter(
+          (m) => m.cPresent > 0,
+        );
         if (!members.length) return [];
         const perfect = members.filter((m) => m.cAbsent === 0);
         if (perfect.length) {
@@ -9955,14 +10176,12 @@ const httpServer = app.listen(PORT, "0.0.0.0", () => {
   perf.setPort(PORT);
   console.log(`\n🚀 MOR System Backend Server v2.0`);
   console.log(`📡 Running on http://0.0.0.0:${PORT}`);
-  console.log(`🔗 API: https://mor-system.onrender.com/api`);
+  console.log(`🔗 API: https://rpa-youth.onrender.com/api`);
 
   // Keep-alive: prevents Render free tier from spinning down
   setInterval(
     () => {
-      fetch("https://mor-system.onrender.com/api/health").catch(
-        () => {},
-      );
+      fetch("https://rpa-youth.onrender.com/api/health").catch(() => {});
     },
     14 * 60 * 1000,
   );
